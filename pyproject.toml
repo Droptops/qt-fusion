@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qt-fusion"
+version = "3.0.0"
+description = "QT-Fusion v3: Asymmetric Three-Family Coding Agent with Cross-Family PIE Verification"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+authors = [{ name = "Droptops" }]
+keywords = [
+    "coding-agent",
+    "multi-model",
+    "cross-family-verification",
+    "terminal-bench",
+    "harbor",
+    "pie-verifier",
+    "openai-proxy",
+]
+dependencies = [
+    "google-genai>=3.5.0",
+    "openai>=1.60",
+    "anthropic>=0.45",
+]
+
+[project.optional-dependencies]
+proxy = [
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "pydantic>=2.8",
+    "httpx>=0.27",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[project.scripts]
+qt-fusion = "qt_fusion.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["qt_fusion*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

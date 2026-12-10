@@ -1,0 +1,105 @@
+# QT-Fusion v3
+
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776ab.svg)](pyproject.toml)
+[![TB 2.1](https://img.shields.io/badge/Terminal--Bench_2.1-87.64%25_(78%2F89_pass%401)-2ea44f.svg)](AGENT_CARD.md)
+
+**QT-Fusion v3** is an open-source asymmetric three-family coding agent harness with a calibrated **Cross-Family PIE Verifier** (spun out of the PIE verification research in [Droptops/qt314](https://github.com/Droptops/qt314)).
+
+Instead of paying frontier-model prices on every bash turn, QT-Fusion plans upfront with `claude-opus-5-5`, runs `70.5%` of shell/file execution turns on cheap `gemini-4-neon`, automatically fails over across all three model families (`Gemini -> Anthropic -> OpenAI /v1/responses`), and audits final completions with a near-free independent cross-family PIE verifier (`0.30%` of total spend).
+
+---
+
+## Architecture (`trifamily` Profile)
+
+| Role | Model | API / SDK | Share of Clean v3 Spend | Purpose |
+|---|---|---|---|---|
+| **Architect & 2-Turn Rescue** | `anthropic:claude-opus-5-5` | Anthropic Messages | `10.0%` (`8.2%` plan + `1.8%` rescue) | Turn-0 execution plan + sustained 2-turn `architect_rescue` on stuck loops or PIE rejections |
+| **Primary Executor** | `gemini:gemini-4-neon` | Google `google-genai` Interactions API | `70.5%` (`1,199` calls) | Fast, inexpensive multi-turn bash, file I/O, and test execution (`16,384` tok headroom) |
+| **3rd-Family Failover** | `openai:gpt-6.2-sol` | OpenAI `/v1/responses` (`store=False`) | `0.13%` | Automatic cross-family takeover when Gemini + Anthropic refuse, error, or return empty turns |
+| **PIE Fast-Path Verifier** | `gemini:models/gemini-decision-1` | Google Decisions API (`0` out tok) | `0.23%` (`$0.0008`/audit) | Calibrated terminal verification before accepting completion |
+| **PIE Cross-Family Auditor** | `openai:gpt-6-luna` | OpenAI Chat Completions | `0.07%` | Escalated only on low calibrated confidence or thin verification evidence |
+
+Core v3 harness safeguards (locked by `28` unit tests in `tests/test_qt_fusion.py`):
+- **Byte-exact `write_file()`:** Wrapped `printf '%s' ... | base64 -d` (and `: > path` for empty files) with zero trailing-newline corruption.
+- **Empty-response-aware 3-family failover + empty-turn cap:** Traverses all three providers on the same turn if any model errors or returns an empty refusal, and caps all-provider refusal loops (`max_consecutive_empty_turns=3`).
+- **Cooperative wall-clock deadline (`QT_FUSION_TASK_TIMEOUT_S=780`):** Soft wrap-up notices (`78%` / `90%`), clean cancellation before Harbor's `900s` kill, and `100%` partial telemetry preservation.
+
+---
+
+## Official Terminal-Bench 2.1 Results (89/89 Native ARM64)
+
+Evaluated on pinned official Harbor dataset `terminal-bench/terminal-bench-2-1@sha256:7d7bdc1cbedad549fc1140404bd4dc45e5fd0ea7c4186773687d177ad3a0699a` (`89/89` verified `linux/arm64`, `0` x86-incompatible tasks, `harbor 0.20.0`, `-n 4`, `max_turns=32`).
+
+| Configuration | Protocol | Official Score | Timeouts / Exc | Mean / Median Cost | Notes |
+|---|---|---:|---:|---:|---|
+| Baseline ReAct (`gemini-4-neon`) | 6-task arm64 control | `2 / 6` (`33.3%`) | `0` / `2` `BadRequestError` | `$0.0818` | Single-model baseline without Fusion/PIE |
+| QT-Fusion (same 6-task subset) | Control / Full-89 v2 | **`4-5 / 6` (`66.7-83.3%`)** | `0` / `0` | `$0.17-$0.19` | `+33.3` to `+50.0 pp` harness lift, `0` errors |
+| QT-Fusion v2 (Full 89) | Single-pass `pass@1` | **`76 / 89` (`85.39%`)** | `2` / `0` | `$0.3378` / `$0.2273` | Prior full sweep (`$30.06` recorded) |
+| **QT-Fusion v3 (Full 89 Clean)** | **Strict `pass@1`, 0 retries** | **`78 / 89` (`87.64%`)** | **`0` / `1` (`cyber_policy`)** | **`$0.3515` / `$0.2422`** | **`78 / 87` (`89.66%`) excl. 2 cyber-policy blocks (`$31.28`)** |
+| QT-Fusion `v2 U v3_clean` | Two-run `pass@2` union | **`82 / 89` (`92.13%`)** | - | - | `83 / 89` (`93.26%`) incl. `v3_retry_2_oai` `vulnerable-secret` pass |
+
+- **Cross-Family PIE Verifier (Cumulative across `190` verdicts / `201` Harbor trials):** **`6 / 6` (`100.0%`) rejection precision**, **`0` false rejections**, total PIE spend **`$0.3378`** (`0.48%` of `$71.07` campaign spend; `$0.0947` = `0.30%` on the clean v3 pass).
+- See [AGENT_CARD.md](AGENT_CARD.md) and [results/harbor_tb21_full89/TB21_FULL89_REPORT.md](results/harbor_tb21_full89/TB21_FULL89_REPORT.md) for the complete task-by-task breakdown and failure autopsy.
+
+---
+
+## Honest Limitations
+
+- **Requires 3 API keys** (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) for the full `trifamily` profile (single- and dual-provider fallback profiles are supported via `qt-fusion check`, without full 3-family failover).
+- **Benchmark boundary:** Official Terminal-Bench 2.1 (`87.64%` clean `pass@1`) is a distinct benchmark from newer suites such as **Terminal-Bench 4.1** or the **Artificial Analysis Coding Agent Index v2.1** (`~58` band). Do not compare scores across different benchmark versions.
+- **Provider cyber policies & capability ceilings:** `2/89` TB 2.1 tasks (`break-filter-js-from-html`, `vulnerable-secret`) hit upstream provider cybersecurity refusals, and `5/89` tasks (`install-windows-3.11`, `make-doom-for-mips`, `make-mips-interpreter`, `pytorch-model-cli`, `video-processing`) failed both sweeps without harness errors.
+- **Headless harness, not an IDE copilot:** Built for autonomous CLI/Docker tasks, CI sweeps, and benchmark evaluation.
+
+---
+
+## Quickstart
+
+```bash
+git clone https://github.com/Droptops/qt-fusion.git
+cd qt-fusion
+pip install -e ".[proxy,dev]"
+
+# Verify configured API keys and selected profile
+qt-fusion check
+
+# Run on a local repository task
+qt-fusion run --workdir . --mode swe_pr --prompt "Fix the failing parser edge case and add a unit test."
+
+# Start the OpenAI-compatible /v1 proxy (default port 8315)
+qt-fusion proxy --host 127.0.0.1 --port 8315
+
+# Run inside Harbor against Terminal-Bench 2.1
+export QT_FUSION_PROFILE=trifamily
+export QT_FUSION_MAX_TURNS=32
+export QT_FUSION_TASK_TIMEOUT_S=780
+harbor run --agent-import-path qt_fusion.harbor_agent:QTFusionHarborAgent ...
+
+# Run unit tests
+pytest -q tests/test_qt_fusion.py
+```
+
+---
+
+## Repository Layout
+
+- `qt_fusion/` : Core agent (`agent.py`), 3-family provider adapters (`providers.py`), Cross-Family PIE verifier (`pie_verifier.py`), byte-exact sandboxes (`sandbox.py`), Harbor adapter (`harbor_agent.py`), OpenAI proxy (`openai_proxy.py`), AST repo indexer (`repo_indexer.py`), CLI (`cli.py`)
+- `tests/test_qt_fusion.py` : `28`-test verification suite locking v3 failover, OpenAI `/v1/responses`, byte-exact file writes, PIE verification, and cooperative deadlines
+- `results/harbor_tb21_full89/` : Complete archived `result.json` + `config.json` records across all `201` Official TB 2.1 Harbor trials (`v2/`, `v3/`, `v3_clean/`) plus `TB21_FULL89_REPORT.md`
+- `results/harbor_tb21_arm64/` : 6-task native `arm64` controlled baseline vs QT-Fusion comparisons
+- `AGENT_CARD.md` : Publication-grade agent & benchmark card
+
+## Related Project
+
+QT-Fusion's cross-family PIE verifier originates from the calibrated pruning research in **[QT 3.14](https://github.com/Droptops/qt314)** (Unified Multi-LoRA Serving, PIE Calibrated Pruning, and `Qwen4-Theta 1.5B`).
+
+## Citation
+
+```bibtex
+@misc{qt_fusion_2026,
+  title  = {QT-Fusion v3: Asymmetric Three-Family Coding Agent with Cross-Family PIE Verification},
+  author = {Droptops},
+  year   = {2026},
+  url    = {https://github.com/Droptops/qt-fusion}
+}
+```
