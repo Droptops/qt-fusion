@@ -2,7 +2,7 @@
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776ab.svg)](pyproject.toml)
-[![TB 2.1](https://img.shields.io/badge/Terminal--Bench_2.1-87.64%25_(78%2F89_pass%401)-2ea44f.svg)](AGENT_CARD.md)
+[![TB 2.1](https://img.shields.io/badge/Terminal--Bench_2.1-87.64%25_(78%2F89_single_run%2C_95%25_CI_79.2--93.0%25)-2ea44f.svg)](AGENT_CARD.md)
 
 **QT-Fusion v3** is an open-source asymmetric three-family coding agent harness with a calibrated **Cross-Family PIE Verifier** (spun out of the PIE verification research in [Droptops/qt314](https://github.com/Droptops/qt314)).
 
@@ -27,16 +27,16 @@ Core v3 harness safeguards (locked by `28` unit tests in `tests/test_qt_fusion.p
 
 ---
 
-## Official Terminal-Bench 2.1 Results (89/89 Native ARM64)
+## Official Terminal-Bench 2.1 Results (89/89 Native ARM64, Single-Run)
 
-Evaluated on pinned official Harbor dataset `terminal-bench/terminal-bench-2-1@sha256:7d7bdc1cbedad549fc1140404bd4dc45e5fd0ea7c4186773687d177ad3a0699a` (`89/89` verified `linux/arm64`, `0` x86-incompatible tasks, `harbor 0.20.0`, `-n 4`, `max_turns=32`).
+Evaluated on pinned official Harbor dataset `terminal-bench/terminal-bench-2-1@sha256:7d7bdc1cbedad549fc1140404bd4dc45e5fd0ea7c4186773687d177ad3a0699a` (`89/89` verified `linux/arm64`, `0` x86-incompatible tasks, `harbor 0.20.0`, `-n 4`, `max_turns=32`). All full-89 scores below are **single-run `pass@1` sweeps** (1 attempt per task, not multi-pass averaged); exact 95% Wilson confidence intervals are listed alongside each point estimate.
 
-| Configuration | Protocol | Official Score | Timeouts / Exc | Mean / Median Cost | Notes |
+| Configuration | Protocol | Official Score (95% Wilson CI) | Timeouts / Exc | Mean / Median Cost | Notes |
 |---|---|---:|---:|---:|---|
 | Baseline ReAct (`gemini-4-neon`) | 6-task arm64 control | `2 / 6` (`33.3%`) | `0` / `2` `BadRequestError` | `$0.0818` | Single-model baseline without Fusion/PIE |
 | QT-Fusion (same 6-task subset) | Control / Full-89 v2 | **`4-5 / 6` (`66.7-83.3%`)** | `0` / `0` | `$0.17-$0.19` | `+33.3` to `+50.0 pp` harness lift, `0` errors |
-| QT-Fusion v2 (Full 89) | Single-pass `pass@1` | **`76 / 89` (`85.39%`)** | `2` / `0` | `$0.3378` / `$0.2273` | Prior full sweep (`$30.06` recorded) |
-| **QT-Fusion v3 (Full 89 Clean)** | **Strict `pass@1`, 0 retries** | **`78 / 89` (`87.64%`)** | **`0` / `1` (`cyber_policy`)** | **`$0.3515` / `$0.2422`** | **`78 / 87` (`89.66%`) excl. 2 cyber-policy blocks (`$31.28`)** |
+| QT-Fusion v2 (Full 89) | Single run (`pass@1`) | **`76 / 89` (`85.39%`, CI `76.6-91.3%`)** | `2` / `0` | `$0.3378` / `$0.2273` | Prior full sweep (`$30.06` recorded; batch 2 hit an API credit error and was re-run cleanly) |
+| **QT-Fusion v3 (Full 89 Clean)** | **Single run (`pass@1`, 0 retries)** | **`78 / 89` (`87.64%`, CI `79.2-93.0%`)** | **`0` / `1` (`cyber_policy`)** | **`$0.3515` / `$0.2422`** | **`78 / 87` (`89.66%`, CI `81.5-94.5%`) excl. 2 cyber-policy blocks (`$31.28`)** |
 | QT-Fusion `v2 U v3_clean` | Two-run `pass@2` union | **`82 / 89` (`92.13%`)** | - | - | `83 / 89` (`93.26%`) incl. `v3_retry_2_oai` `vulnerable-secret` pass |
 
 - **Cross-Family PIE Verifier (Cumulative across `200` verdicts / `211` Harbor trials on TB 2.1 + TB 4.1):** **`9 / 9` (`100.0%`) rejection precision**, **`0` false rejections**, total PIE spend **`$0.4360`** (`$0.0947` = `0.30%` on clean TB 2.1 v3; `$0.0981` = `0.50%` on TB 4.1 pilot).
@@ -66,8 +66,9 @@ Full pilot report & archived JSONs: [results/harbor_tb41_pilot10/TB41_PILOT10_RE
 
 ## Honest Limitations
 
+- **Single-run variance & confidence intervals:** Both full-89 TB 2.1 sweeps (`76/89` v2 and `78/89` clean v3) are single runs (`1` attempt per task). The 95% Wilson CI for `78 / 89` (`87.64%`) is **`79.2% to 93.0%`**, and 4 tasks that passed in v2 flipped on clean v3 between completed attempts (distinct from v2 batch 2's API credit-limit retry). Multi-pass variance estimates (e.g., 5 passes on a fixed-seed 30-task subset with a `gemini-4-neon`-only control) are left for follow-up evaluation.
 - **Requires 3 API keys** (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) for the full `trifamily` profile (single- and dual-provider fallback profiles are supported via `qt-fusion check`, without full 3-family failover).
-- **Benchmark boundary:** Official Terminal-Bench 2.1 (`87.64%` clean `pass@1`) is a distinct benchmark from newer suites such as **Terminal-Bench 4.1** or the **Artificial Analysis Coding Agent Index v2.1** (`~58` band). Do not compare scores across different benchmark versions.
+- **Benchmark boundary:** Official Terminal-Bench 2.1 (`87.64%`, single run, 95% CI `79.2% to 93.0%`) is a distinct benchmark from newer suites such as **Terminal-Bench 4.1** or the **Artificial Analysis Coding Agent Index v2.1** (`~58` band). Do not compare scores across different benchmark versions.
 - **Provider cyber policies & capability ceilings:** `2/89` TB 2.1 tasks (`break-filter-js-from-html`, `vulnerable-secret`) hit upstream provider cybersecurity refusals, and `5/89` tasks (`install-windows-3.11`, `make-doom-for-mips`, `make-mips-interpreter`, `pytorch-model-cli`, `video-processing`) failed both sweeps without harness errors.
 - **Headless harness, not an IDE copilot:** Built for autonomous CLI/Docker tasks, CI sweeps, and benchmark evaluation.
 

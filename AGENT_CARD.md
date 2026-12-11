@@ -38,18 +38,18 @@ Key harness safeguards locked in v3:
 
 ---
 
-## Official Terminal-Bench 2.1 Benchmark Results (89 / 89 Native `linux/arm64`)
+## Official Terminal-Bench 2.1 Benchmark Results (89 / 89 Native `linux/arm64`, Single-Run)
 
-Evaluated on NVIDIA DGX Spark (`GB10`, native `linux/arm64`, `0` x86-incompatible tasks) against pinned official Harbor dataset `terminal-bench/terminal-bench-2-1@sha256:7d7bdc1cbedad549fc1140404bd4dc45e5fd0ea7c4186773687d177ad3a0699a` (`harbor 0.20.0`, `-n 4`, `max_turns=32`).
+Evaluated on NVIDIA DGX Spark (`GB10`, native `linux/arm64`, `0` x86-incompatible tasks) against pinned official Harbor dataset `terminal-bench/terminal-bench-2-1@sha256:7d7bdc1cbedad549fc1140404bd4dc45e5fd0ea7c4186773687d177ad3a0699a` (`harbor 0.20.0`, `-n 4`, `max_turns=32`). Full-89 results are **single runs** (`1` attempt per task); exact 95% Wilson confidence intervals are reported alongside each point estimate.
 
-| System | Evaluation Protocol | Official TB 2.1 Score | Timeouts | Mean / Median Cost | Archive |
+| System | Evaluation Protocol | Official TB 2.1 Score (95% Wilson CI) | Timeouts | Mean / Median Cost | Archive |
 |---|---|---:|---:|---:|---|
 | Baseline ReAct (`gemini-4-neon`) | 6-task native `arm64` control | `2 / 6` (`33.3%`) | 0 (2 API errs) | `$0.0818` | `results/harbor_tb21_arm64/` |
 | QT-Fusion v2 (same 6 tasks) | Exact same 6 tasks (full sweep) | **`5 / 6` (`83.3%`)** | 0 | `$0.19` | `results/harbor_tb21_full89/v2/` |
-| **QT-Fusion v2 (Full 89 `pass@1`)** | **89/89 single-pass** | **`76 / 89` (`85.39%`)** | 2 | `$0.3378` / `$0.2273` | `results/harbor_tb21_full89/v2/` |
-| **QT-Fusion v3 (Full 89 Clean `pass@1`)** | **89/89 strict single-pass (0 retries)** | **`78 / 89` (`87.64%`)** | **0** | **`$0.3515` / `$0.2422`** | `results/harbor_tb21_full89/v3_clean/` |
-| QT-Fusion v3 (Non-Cyber-Blocked) | Clean `pass@1` excl. 2 policy-blocked tasks | **`78 / 87` (`89.66%`)** | **0** | `$0.3584` | `results/harbor_tb21_full89/v3_clean/` |
-| QT-Fusion `v2` ∪ `v3_clean` (`pass@2`) | Union of 2 independent 89-task runs | **`82 / 89` (`92.13%`)** | — | — | `v2/` + `v3_clean/` |
+| **QT-Fusion v2 (Full 89)** | **89/89 single run (`pass@1`)** | **`76 / 89` (`85.39%`, CI `76.6-91.3%`)** | 2 | `$0.3378` / `$0.2273` | `results/harbor_tb21_full89/v2/` |
+| **QT-Fusion v3 (Full 89 Clean)** | **89/89 strict single run (0 retries)** | **`78 / 89` (`87.64%`, CI `79.2-93.0%`)** | **0** | **`$0.3515` / `$0.2422`** | `results/harbor_tb21_full89/v3_clean/` |
+| QT-Fusion v3 (Non-Cyber-Blocked) | Clean single run excl. 2 policy blocks | **`78 / 87` (`89.66%`, CI `81.5-94.5%`)** | **0** | `$0.3584` | `results/harbor_tb21_full89/v3_clean/` |
+| QT-Fusion `v2` U `v3_clean` (`pass@2`) | Union of 2 independent 89-task runs | **`82 / 89` (`92.13%`)** | - | - | `v2/` + `v3_clean/` |
 | QT-Fusion v3 Targeted Composite | `v2` + `7/13` v3 failed re-run (`8/8` regress) | **`83 / 89` (`93.26%`)** | **0** | `$0.18` (regress avg) | `results/harbor_tb21_full89/v3/` |
 
 ### Cross-Family PIE Verifier Metrics (Cumulative Across 211 Official Harbor Trials: TB 2.1 + TB 4.1)
@@ -76,7 +76,7 @@ Evaluated on `harbor-framework/terminal-bench@v4.1.0` (`4070d6ce`) across all 7 
 ## Honest Limitations & Scope Notes
 
 1. **Benchmark Saturation & Version Clarity:** Terminal-Bench 2.1 (`89` tasks) is a late-2025/2026 suite where frontier harnesses cluster in the `85–92.8%` band (e.g., Cognition SWE-2 ~`92.8%`, DeepSeek V4.1 Flash ~`90.6%`, GPT-5.6/6 & Opus 5.5 ~`85–90%`). QT-Fusion v3 matches frontier performance at a fraction of all-Opus token cost (`$0.24` median/task), but TB 2.1 scores are **not** comparable to newer suites like **Terminal-Bench 4.1** or the **Artificial Analysis Coding Agent Index v2.1** (`~58` band).
-2. **Stochastic `pass@1` Variance:** All 6 structural fixes introduced in v3 held `100%` on the fresh independent clean pass (`adaptive-rejection-sampler`, `largest-eigenval`, `dna-insert`, `fix-code-vulnerability`, `regex-chess`, `gcode-to-text`), while 4 tasks that passed in v2 (`configure-git-webserver`, `filter-js-from-html`, `rstan-to-pystan`, `winning-avg-corewars`) flipped on `pass@1` variance (`82/89 = 92.13%` union across both runs).
+2. **Single-Run Variance & Confidence Interval:** Both full-89 TB 2.1 runs (`76/89` v2, 95% Wilson CI `76.6% to 91.3%`; `78/89` clean v3, 95% Wilson CI `79.2% to 93.0%`) are single passes (`1` attempt per task). In the v2 archive, batch 2 initially hit 15 consecutive API credit-exhaustion errors and was re-run cleanly after refilling credits. Separately, between completed attempts across v2 and clean v3, all 6 structural v3 fixes held (`6/6`) while 4 tasks (`configure-git-webserver`, `filter-js-from-html`, `rstan-to-pystan`, `winning-avg-corewars`) flipped on natural single-run stochasticity (`82/89 = 92.13%` union across both runs).
 3. **Provider Cybersecurity Policies:** 2 of the 89 TB 2.1 tasks (`break-filter-js-from-html`, `vulnerable-secret`) trigger upstream provider cybersecurity/XSS refusal filters across frontier APIs; QT-Fusion v3 cleanly caps all-provider empty refusal loops at `$0.03–$0.07` instead of burning 32 empty turns.
 4. **Persistent Capability Gaps (5/89 tasks):** `install-windows-3.11`, `make-doom-for-mips`, `make-mips-interpreter`, `pytorch-model-cli`, and `video-processing` failed in both full sweeps without harness errors, reflecting genuine domain/hidden-test generalization ceilings.
 

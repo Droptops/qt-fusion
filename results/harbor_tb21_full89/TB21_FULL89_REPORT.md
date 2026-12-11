@@ -2,8 +2,8 @@
 
 > [!IMPORTANT]
 > **Publication-Grade Headline Results (Official Pinned Terminal-Bench 2.1, 89/89 Native ARM64 on `Spark-FE`):**
-> - **QT-Fusion v3 — Strict Single-Pass Full 89 (`pass@1`, zero retries):** **`78 / 89` (`87.64%`)**, **`0` timeouts** (down from 2 in v2), `1` provider `cyber_policy` refusal (`vulnerable-secret`), **`78 / 87` (`89.66%`)** on non-cyber-blocked tasks, **\$31.28** total (**\$0.3515**/task mean, **\$0.2422**/task median).
-> - **QT-Fusion v2 — Prior Single-Pass Full 89 (`pass@1`):** **`76 / 89` (`85.39%`)**, `2` timeouts, **\$30.06** recorded spend.
+> - **QT-Fusion v3 - Strict Single Run Full 89 (`pass@1`, 1 attempt/task, zero retries):** **`78 / 89` (`87.64%`, 95% Wilson CI `79.2% to 93.0%`)**, **`0` timeouts** (down from 2 in v2), `1` provider `cyber_policy` refusal (`vulnerable-secret`), **`78 / 87` (`89.66%`, 95% Wilson CI `81.5% to 94.5%`)** on non-cyber-blocked tasks, **\$31.28** total (**\$0.3515**/task mean, **\$0.2422**/task median).
+> - **QT-Fusion v2 - Prior Single Run Full 89 (`pass@1`, 1 attempt/task):** **`76 / 89` (`85.39%`, 95% Wilson CI `76.6% to 91.3%`)**, `2` timeouts, **\$30.06** recorded spend (note: batch 2 initially hit 15 consecutive API credit-limit errors and was re-run cleanly after credit refill; the 4 v2-to-v3 task flips occurred between completed attempts).
 > - **Two-Run `pass@2` Union (`v2` ∪ `v3_clean`):** **`82 / 89` (`92.13%`)** (and **`83 / 89` = `93.26%`** including `vulnerable-secret`'s v3 pass when OpenAI's `cyber_policy` filter did not trigger).
 > - **Cross-Family PIE Verifier (Cumulative across 190 verdicts, 201 trials):** **`6 / 6` (`100.0%`) rejection precision**, **`0` false rejections**, total PIE spend **\$0.3378** (`0.48%` of campaign spend; **\$0.0947** = `0.30%` on the clean v3 pass).
 > - **Spark-FE Stability:** **`18h 41m+`** continuous uptime across ~19 hourly OTA cycles, 83 native ARM64 builds, and **201 official Harbor trials** with **zero crashes**.
