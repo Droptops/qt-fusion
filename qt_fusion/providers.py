@@ -259,7 +259,13 @@ class UnifiedLLMClient:
         t0 = time.perf_counter()
 
         # Convert normalized chat messages into Interactions API v1 StepParam objects.
+        # Gemini 4 thinking models reject unsigned `function_call` steps (e.g., turns executed by
+        # Anthropic/OpenAI during architect_rescue or failover) with 400 invalid_request. Fold any
+        # unsigned cross-family tool_calls + their paired tool results into text transcript steps
+        # while preserving native Gemini thought signatures + function_calls verbatim.
         steps_in: List[Dict[str, Any]] = []
+        folded_call_ids: set[str] = set()
+        require_sig_for_fc = bool(spec.thinking_level)
         for m in messages:
             m_role = m.get("role", "user")
             content = m.get("content", "")
@@ -267,34 +273,70 @@ class UnifiedLLMClient:
                 system = f"{system}\n\n{content}".strip() if system else str(content)
                 continue
             if m_role == "tool":
-                steps_in.append(
-                    {
-                        "type": "function_result",
-                        "call_id": m.get("tool_call_id", "call_0"),
-                        "name": m.get("name", "tool"),
-                        "result": str(content),
-                    }
-                )
+                cid = str(m.get("tool_call_id", "call_0"))
+                tname = str(m.get("name", "tool"))
+                if cid in folded_call_ids:
+                    steps_in.append(
+                        {
+                            "type": "user_input",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": f"[Cross-family tool output for {tname}]:\n{content}",
+                                }
+                            ],
+                        }
+                    )
+                else:
+                    steps_in.append(
+                        {
+                            "type": "function_result",
+                            "call_id": cid,
+                            "name": tname,
+                            "result": str(content),
+                        }
+                    )
             elif m_role == "assistant":
-                for sig in m.get("_gemini_thought_signatures", []) or []:
-                    steps_in.append({"type": "thought", "signature": sig})
-                if content:
+                sigs = list(m.get("_gemini_thought_signatures", []) or [])
+                tcs = list(m.get("tool_calls", []) or [])
+                if tcs and require_sig_for_fc and not sigs:
+                    parts: List[str] = []
+                    if content:
+                        parts.append(str(content))
+                    for tc in tcs:
+                        fn = tc.get("function", tc)
+                        cid = str(tc.get("id", "call_0"))
+                        folded_call_ids.add(cid)
+                        args_obj = _safe_json_loads(fn.get("arguments", {}))
+                        parts.append(
+                            f"[Cross-family tool call {fn.get('name', '')}({json.dumps(args_obj, ensure_ascii=False)})]"
+                        )
                     steps_in.append(
                         {
                             "type": "model_output",
-                            "content": [{"type": "text", "text": str(content)}],
+                            "content": [{"type": "text", "text": "\n".join(parts)}],
                         }
                     )
-                for tc in m.get("tool_calls", []) or []:
-                    fn = tc.get("function", tc)
-                    steps_in.append(
-                        {
-                            "type": "function_call",
-                            "id": tc.get("id", "call_0"),
-                            "name": fn.get("name", ""),
-                            "arguments": _safe_json_loads(fn.get("arguments", {})),
-                        }
-                    )
+                else:
+                    for sig in sigs:
+                        steps_in.append({"type": "thought", "signature": sig})
+                    if content:
+                        steps_in.append(
+                            {
+                                "type": "model_output",
+                                "content": [{"type": "text", "text": str(content)}],
+                            }
+                        )
+                    for tc in tcs:
+                        fn = tc.get("function", tc)
+                        steps_in.append(
+                            {
+                                "type": "function_call",
+                                "id": tc.get("id", "call_0"),
+                                "name": fn.get("name", ""),
+                                "arguments": _safe_json_loads(fn.get("arguments", {})),
+                            }
+                        )
             else:
                 steps_in.append(
                     {
@@ -810,13 +852,24 @@ class UnifiedLLMClient:
                 txt = str(m.get("content", "")).strip() or "(empty)"
                 _append_merged("user", [{"type": "text", "text": txt}])
 
+        # Enable Anthropic ephemeral prompt caching on stable prefix (system + latest user breakpoint)
+        if len(ant_messages) >= 2:
+            for msg_item in reversed(ant_messages):
+                if msg_item.get("role") == "user" and isinstance(msg_item.get("content"), list) and msg_item["content"]:
+                    last_blk = msg_item["content"][-1]
+                    if isinstance(last_blk, dict) and last_blk.get("type") in ("text", "tool_result"):
+                        msg_item["content"][-1] = {**last_blk, "cache_control": {"type": "ephemeral"}}
+                    break
+
         kwargs: Dict[str, Any] = {
             "model": spec.model,
             "max_tokens": spec.max_output_tokens,
             "messages": ant_messages,
         }
         if system:
-            kwargs["system"] = system
+            kwargs["system"] = [
+                {"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}
+            ]
         if tools:
             kwargs["tools"] = [
                 {
@@ -843,9 +896,11 @@ class UnifiedLLMClient:
                         arguments=dict(block.input) if isinstance(block.input, dict) else {},
                     )
                 )
-        in_tok = int(getattr(resp.usage, "input_tokens", 0) or 0)
-        out_tok = int(getattr(resp.usage, "output_tokens", 0) or 0)
+        uncached_in = int(getattr(resp.usage, "input_tokens", 0) or 0)
+        cache_create_in = int(getattr(resp.usage, "cache_creation_input_tokens", 0) or 0)
         cached_tok = int(getattr(resp.usage, "cache_read_input_tokens", 0) or 0)
+        in_tok = uncached_in + cache_create_in + cached_tok
+        out_tok = int(getattr(resp.usage, "output_tokens", 0) or 0)
         cost = self.tracker.record(
             role, spec.model, "anthropic", in_tok, out_tok, latency, cached_tokens=cached_tok
         )

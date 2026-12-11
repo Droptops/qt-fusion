@@ -387,7 +387,8 @@ def test_trifamily_failover_recovers_from_safety_block(tmp_path: Path) -> None:
     agent = QTFusionAgent(cfg, client=mock)
     res = agent.run("Security XSS test task", LocalSandbox(tmp_path), mode=TaskMode.TERMINAL)
     assert "Recovered via Anthropic" in res.final_answer
-    assert any(c["role"].endswith("_failover_anthropic") for c in mock.chat_calls)
+    # v4 executor failover routes to dedicated fallback_executor (OpenAI gpt-6.2-sol) before more expensive Architect
+    assert any(c["role"].endswith("_failover_openai") for c in mock.chat_calls)
 
 
 def test_compaction_preserves_recent_tools_and_compacts_old() -> None:
@@ -1365,6 +1366,120 @@ def test_v4_soft_test_failure_under_exit0_still_triggers_stuck_loop(tmp_path: Pa
     ex.execute(ToolCall("t2", "run_shell", {"command": "pytest test_a.py | tail -n 5"}))
     assert ex.verified_pass_count == 0
     assert ex.is_stuck_loop(threshold=2) is True
+
+
+def test_v4_gemini_folds_unsigned_cross_family_tool_calls_preserving_gemini_signatures() -> None:
+    """When returning to Gemini after a Claude/OpenAI rescue turn, unsigned tool_calls must be folded into text steps
+    so Gemini 4 thinking models never reject the history with 400 missing thought_signature."""
+    from types import SimpleNamespace
+
+    captured: Dict[str, Any] = {}
+
+    class FakeInteractions:
+        def create(self, **kwargs: Any) -> Any:
+            captured.update(kwargs)
+            return SimpleNamespace(
+                id="int_1",
+                steps=[
+                    SimpleNamespace(type="thought", signature="sig_new", summary="continuing"),
+                    SimpleNamespace(type="model_output", content=[SimpleNamespace(text="Continuing cleanly")]),
+                ],
+                usage=SimpleNamespace(
+                    total_input_tokens=500,
+                    total_cached_tokens=300,
+                    total_output_tokens=20,
+                    total_thought_tokens=40,
+                ),
+            )
+
+    client = UnifiedLLMClient()
+    client._gemini_v1 = SimpleNamespace(interactions=FakeInteractions())
+
+    spec = ModelSpec(provider="gemini", model="gemini-4-neon", family="gemini", thinking_level="high")
+    messages = [
+        {"role": "user", "content": "Solve task"},
+        # Native Gemini turn (has thought signature -> MUST stay as thought + function_call + function_result)
+        {
+            "role": "assistant",
+            "content": "",
+            "_gemini_thought_signatures": ["sig_g1"],
+            "tool_calls": [
+                {"id": "gcall_1", "type": "function", "function": {"name": "run_shell", "arguments": '{"command": "ls"}'}}
+            ],
+        },
+        {"role": "tool", "tool_call_id": "gcall_1", "name": "run_shell", "content": "app.py\n"},
+        # Cross-family Claude architect_rescue turn (NO Gemini thought signature -> MUST fold into text steps!)
+        {
+            "role": "assistant",
+            "content": "Checking pwd",
+            "tool_calls": [
+                {"id": "toolu_01abc", "type": "function", "function": {"name": "run_shell", "arguments": '{"command": "pwd"}'}}
+            ],
+        },
+        {"role": "tool", "tool_call_id": "toolu_01abc", "name": "run_shell", "content": "/app\n"},
+    ]
+    resp = client._chat_gemini_interactions(spec, messages, role="executor")
+    steps = captured["input"]
+    # Native Gemini turn kept verbatim
+    assert any(s["type"] == "thought" and s["signature"] == "sig_g1" for s in steps)
+    assert any(s["type"] == "function_call" and s["id"] == "gcall_1" for s in steps)
+    assert any(s["type"] == "function_result" and s["call_id"] == "gcall_1" for s in steps)
+    # Cross-family unsigned Claude tool_call & tool_result MUST NOT appear as raw function_call/function_result
+    assert not any(s.get("type") == "function_call" and s.get("id") == "toolu_01abc" for s in steps)
+    assert not any(s.get("type") == "function_result" and s.get("call_id") == "toolu_01abc" for s in steps)
+    assert any(
+        s["type"] == "model_output" and "Cross-family tool call run_shell" in s["content"][0]["text"]
+        for s in steps
+    )
+    assert any(
+        s["type"] == "user_input" and "Cross-family tool output for run_shell" in s["content"][0]["text"]
+        for s in steps
+    )
+    # Output tokens include thought_tokens (20 + 40 = 60) and cached_tokens=300 recorded
+    assert resp.output_tokens == 60
+    assert resp.thought_tokens == 40
+    assert resp.cached_tokens == 300
+
+
+def test_v4_anthropic_prompt_caching_enabled_and_accounted() -> None:
+    """Anthropic Messages API calls must attach ephemeral cache_control and account cache tokens accurately."""
+    from types import SimpleNamespace
+
+    captured: Dict[str, Any] = {}
+
+    class FakeMessages:
+        def create(self, **kwargs: Any) -> Any:
+            captured.update(kwargs)
+            return SimpleNamespace(
+                content=[SimpleNamespace(type="text", text="rescued")],
+                usage=SimpleNamespace(
+                    input_tokens=200,
+                    cache_creation_input_tokens=100,
+                    cache_read_input_tokens=1700,
+                    output_tokens=50,
+                ),
+            )
+
+    client = UnifiedLLMClient()
+    client._anthropic_client = SimpleNamespace(messages=FakeMessages())
+    spec = ModelSpec(provider="anthropic", model="claude-opus-5-5", family="anthropic")
+    resp = client._chat_anthropic(
+        spec,
+        [
+            {"role": "user", "content": "task"},
+            {"role": "assistant", "content": "working"},
+            {"role": "user", "content": "checkpoint"},
+        ],
+        system="Be rigorous.",
+        role="architect_rescue",
+    )
+    assert isinstance(captured["system"], list)
+    assert captured["system"][0]["cache_control"] == {"type": "ephemeral"}
+    assert captured["messages"][-1]["content"][-1]["cache_control"] == {"type": "ephemeral"}
+    # Total input = uncached (200) + cache_create (100) + cache_read (1700) = 2000; cached = 1700
+    assert resp.input_tokens == 2000
+    assert resp.cached_tokens == 1700
+    assert resp.output_tokens == 50
 
 
 

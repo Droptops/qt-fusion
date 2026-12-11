@@ -249,8 +249,8 @@ def make_trifamily_v4() -> FusionConfig:
         thresholds=PIEThresholds(
             always_cross_family_final_audit=True,
             pie_repair_bonus_turns=8,
-            progress_stall_turns=12,
-            checkpoint_turn_interval=16,
+            progress_stall_turns=18,
+            checkpoint_turn_interval=20,
             compaction_epoch_stride=6,
             keep_recent_tools=4,
             max_old_tool_chars=700,

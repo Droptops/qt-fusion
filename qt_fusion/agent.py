@@ -682,12 +682,14 @@ class QTFusionAgent:
         response (safety refusal or thinking-budget truncation), seamlessly fail over across all
         configured frontier families (Gemini -> Anthropic -> OpenAI) on the same turn."""
         all_candidates: List[ModelSpec] = [spec]
-        for alt in (
-            self.config.architect,
-            self.config.fallback_executor,
-            self.config.auditor,
-            self.config.executor,
-        ):
+        # Prefer dedicated fallback_executor (e.g. GPT-6.2 Sol) before more expensive Architect (Opus)
+        # when failing over an executor turn; for architect turns, keep architect -> fallback -> executor.
+        failover_order = (
+            (self.config.fallback_executor, self.config.architect, self.config.auditor, self.config.executor)
+            if role == "executor"
+            else (self.config.architect, self.config.fallback_executor, self.config.auditor, self.config.executor)
+        )
+        for alt in failover_order:
             if alt is None:
                 continue
             if all(c.provider != alt.provider for c in all_candidates):
