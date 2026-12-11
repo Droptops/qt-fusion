@@ -14,9 +14,9 @@ tags:
 
 **QT-Fusion v3** is an open-source asymmetric three-family coding agent harness ([github.com/Droptops/qt-fusion](https://github.com/Droptops/qt-fusion)) spun out of the PIE cross-family verification research in [QT 3.14](https://github.com/Droptops/qt314). It combines an asymmetric frontier Architect/Executor routing loop, 3-family resilience failover (`Gemini` -> `Anthropic` -> `OpenAI`), byte-exact sandbox I/O, cooperative wall-clock budgeting, and a **zero-output-token Cross-Family PIE Verifier** (`gemini-decision-1` + `gpt-6-luna`).
 
-- **Codebase & Harbor Adapter:** `qt_fusion/` (`qt_fusion.harbor_agent:QTFusionHarborAgent`, `v3.0.0`)
-- **Full Benchmark Report:** [results/harbor_tb21_full89/TB21_FULL89_REPORT.md](results/harbor_tb21_full89/TB21_FULL89_REPORT.md)
-- **Unit Test Suite:** `tests/test_qt_fusion.py` (`28/28` passing)
+- **Codebase & Harbor Adapter:** `qt_fusion/` (`qt_fusion.harbor_agent:QTFusionHarborAgent`, `v4.0.0`; recommended default profile: `trifamily`)
+- **Full Benchmark Reports:** [results/harbor_tb21_full89/TB21_FULL89_REPORT.md](results/harbor_tb21_full89/TB21_FULL89_REPORT.md) | [results/harbor_tb41_pilot10/TB41_PILOT10_REPORT.md](results/harbor_tb41_pilot10/TB41_PILOT10_REPORT.md)
+- **Unit Test Suite:** `tests/test_qt_fusion.py` (`37` tests)
 - **License:** Apache-2.0
 
 ---
@@ -52,25 +52,25 @@ Self-run on NVIDIA DGX Spark (`GB10`, native `linux/arm64`, `0` x86-incompatible
 | QT-Fusion `v2` U `v3_clean` (`pass@2`) | Union of 2 independent 89-task runs | **`82 / 89` (`92.13%`)** | - | - | `v2/` + `v3_clean/` |
 | QT-Fusion v3 Targeted Composite | `v2` + `7/13` v3 failed re-run (`8/8` regress) | **`83 / 89` (`93.26%`)** | **0** | `$0.18` (regress avg) | `results/harbor_tb21_full89/v3/` |
 
-### Cross-Family PIE Verifier Metrics (Precision & Recall Across 211 Harbor Self-Run Trials: TB 2.1 + TB 4.1)
+### Cross-Family PIE Verifier Metrics (Precision & Recall Across 220 Harbor Self-Run Trials: TB 2.1 + TB 4.1)
 
-| Metric | Full-89 TB 2.1 v2 | TB 2.1 v3 Validation | Full-89 TB 2.1 Clean v3 | TB 4.1 Pilot (10 Tasks) | **Grand Total (211 Trials)** |
-|---|---:|---:|---:|---:|---:|
-| PIE Verdicts Issued | 86 | 19 | 85 | 10 | **200** (`188` fast-path, `12` auditor) |
-| **PIE Rejection Precision** | **`4 / 4` (`100%`)** | **`1 / 1` (`100%`)** | **`1 / 1` (`100%`)** | **`3 / 3` (`100%`)** | **`9 / 9` (`100.0%`)** |
-| **PIE Recall on Audited Failures** | `4 / 10` (`40.0%`) | `1 / 6` (`16.7%`) | `1 / 8` (`12.5%`) | `3 / 6` (`50.0%`) | **`9 / 30` (`30.0%`)** |
-| **False Rejections** | **`0`** | **`0`** | **`0`** | **`0`** | **`0` (`0.0%`)** |
-| Total PIE Spend (% of run) | `$0.2025` (`0.67%`) | `$0.0406` (`0.42%`) | `$0.0947` (`0.30%`) | `$0.0981` (`0.50%`) | **`$0.4359` (`0.48%`)** |
+| Metric | TB 2.1 v2 (Gated) | TB 2.1 v3 Val (Gated) | TB 2.1 Clean v3 (Gated) | TB 4.1 v3 Pilot (Gated) | **Gated Subtotal (211 Trials)** | TB 4.1 v4 Pilot (Unconditional) | **Combined (220 Trials)** |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| PIE Verdicts Issued | 86 | 19 | 85 | 10 | **200** (`188` fast, `12` dual) | 16 (`0` fast, `16` dual) | **216** (`188` fast, `28` dual) |
+| **PIE Verdict Precision** | **`4 / 4` (`100%`)** | **`1 / 1` (`100%`)** | **`1 / 1` (`100%`)** | **`3 / 3` (`100%`)** | **`9 / 9` (`100.0%`)** | `12 / 13` (`92.3%`) | **`21 / 22` (`95.5%`)** |
+| **PIE Task Recall on Audited Fails** | `4 / 10` (`40.0%`) | `1 / 6` (`16.7%`) | `1 / 8` (`12.5%`) | `3 / 6` (`50.0%`) | **`9 / 30` (`30.0%`)** | **`5 / 6` (`83.3%`)** | **`14 / 36` (`38.9%`)** |
+| **False Rejections** | **`0`** | **`0`** | **`0`** | **`0`** | **`0` (`0.0%`)** | `1` (`formal-crypto`) | **`1` (`4.5%` of rejects)** |
+| Total PIE Spend (% of run) | `$0.2025` (`0.67%`) | `$0.0406` (`0.42%`) | `$0.0947` (`0.30%`) | `$0.0981` (`0.50%`) | **`$0.4359` (`0.48%`)** | `$0.8258` (`3.06%`) | **`$1.2617`** |
 
 ---
 
-## Self-Run Stratified 10-Task Pilot on Official Terminal-Bench 4.1 Dataset (`v4.1.0`, QT-Fusion v3 Baseline)
+## Self-Run Stratified Pilot on Official Terminal-Bench 4.1 Dataset (`v4.1.0`: v3 vs v4 Head-to-Head)
 
-Self-run on `harbor-framework/terminal-bench@v4.1.0` (`4070d6ce`) across all 7 domains (`Software: 3`, `Science: 2`, `ML: 1`, `Operations: 1`, `Hardware: 1`, `Security: 1`, `Media: 1`; `QT_FUSION_MAX_TURNS=48`, `QT_FUSION_TASK_TIMEOUT_S=1500`). Full report: [results/harbor_tb41_pilot10/TB41_PILOT10_REPORT.md](results/harbor_tb41_pilot10/TB41_PILOT10_REPORT.md).
+Self-run on `harbor-framework/terminal-bench@v4.1.0` (`4070d6ce`) across all 7 domains (`Software: 3`, `Science: 2`, `ML: 1`, `Operations: 1`, `Hardware: 1`, `Security: 1`, `Media: 1`). Full report: [results/harbor_tb41_pilot10/TB41_PILOT10_REPORT.md](results/harbor_tb41_pilot10/TB41_PILOT10_REPORT.md).
 
-- **Self-Run Score:** **`3 / 10` (`30.0%`)** overall, **`3 / 9` (`33.3%`)** on `arm64`-verified tasks (`PASS`: `atrx-vep-crispr`, `biped-contact-dynamics`, `formal-crypto`; `1` verifier build error on `cad-model` due to `cascadio==0.0.17` x86-only wheel).
-- **Cost:** **`$19.5317`** total (**`$1.9532`** mean / **`$1.9787`** median per task; `12.80M` in / `279k` out).
-- **Key Bottlenecks Identified for v4:** (1) uncompacted context growth (`84.0%` of spend on `12.05M` input tokens), (2) `medium` reasoning cap on Executor vs `high`/`xhigh` on TB 4.1 leaders (`61.2%` to `71.2%`), (3) `48`-turn ceiling expiring on the exact turn PIE caught 3/6 failures (`batched-eval-parity`, `cumulative-layout-shift`, `layout-config-recreation`), and (4) `0` `architect_rescue` calls firing on exit-0 loops.
+- **QT-Fusion v3 (`trifamily`, recommended default):** **`3 / 9` (`33.3%`, 95% Wilson CI `12.1% to 64.6%`)** on `arm64`-verified tasks (`3 / 10` = `30.0%` overall incl. `cad-model` `cascadio==0.0.17` x86-only verifier error); **`$18.0125`** across those `9` tasks (**`$2.0014`** mean / **`$1.9832`** median; `$19.5317` incl. `cad-model`). `PASS`: `atrx-vep-crispr`, `biped-contact-dynamics`, `formal-crypto`.
+- **QT-Fusion v4 (`trifamily_v4`, experimental):** **`1 / 9` (`11.1%`, 95% Wilson CI `2.0% to 43.5%`)** on the exact same `9` verified tasks (`0` flipped fail to pass; `2` flipped pass to fail: `atrx-vep-crispr`, `biped-contact-dynamics`); **`$26.9646`** total (**`$2.9961`** mean / **`$3.4293`** median, **`+49.7%`** vs v3). `PASS`: `formal-crypto`.
+- **Forensic Takeaway:** Epoch-stable compaction + cross-family tool folding (`25d3ff4`) worked cleanly (`66.3%` overall KV-cache hit rate; `2` Anthropic failovers across all `9` tasks), and unconditional `gpt-6-luna` auditing lifted audited-failure recall from `50.0%` (`3/6`) to `83.3%` (`5/6`). However, `thinking_level=high` doubled wall time (`biped-contact-dynamics` hit `1800s` cap at turn `39`), and unconditional Stage-2 auditing broke `100%` precision (`1` false reject on passing `formal-crypto` + `2` off-target isoform rejects on `atrx-vep-crispr`) while `34` Opus rescue calls converted `0` failures into passes.
 
 ---
 
@@ -78,7 +78,7 @@ Self-run on `harbor-framework/terminal-bench@v4.1.0` (`4070d6ce`) across all 7 d
 
 1. **Benchmark Saturation & Version Clarity:** Terminal-Bench 2.1 (`89` tasks) is a late-2025/2026 suite where frontier harnesses cluster in the `85-92.8%` band (e.g., Cognition SWE-2 ~`92.8%`, DeepSeek V4.1 Flash ~`90.6%`, GPT-5.6/6 & Opus 5.5 ~`85-90%`). These are self-runs on the official dataset rather than third-party leaderboard submissions, and TB 2.1 scores are **not** comparable to newer suites like **Terminal-Bench 4.1** or the **Artificial Analysis Coding Agent Index v2.1** (`~58` band).
 2. **Single-Run Variance, In-Sample Tuning & Confidence Interval:** Both full-89 TB 2.1 runs (`76/89` v2, 95% Wilson CI `76.6% to 91.3%`; `78/89` clean v3, 95% Wilson CI `79.2% to 93.0%`) are single passes (`1` attempt per task). In the v2 archive, batch 2 initially hit 15 consecutive API credit-exhaustion errors and was re-run cleanly after refilling credits. Separately, `v3` was tuned after inspecting `v2` failures from the same 89-task set; between completed attempts across v2 and clean v3, **6 tasks flipped from fail to pass** (`adaptive-rejection-sampler`, `dna-insert`, `fix-code-vulnerability`, `gcode-to-text`, `largest-eigenval`, `regex-chess`) and **4 tasks flipped from pass to fail** (`configure-git-webserver`, `filter-js-from-html`, `rstan-to-pystan`, `winning-avg-corewars`), giving an `82/89` (`92.13%`) two-run union.
-3. **Open Controls & PIE Verifier Recall:** Single-model `gemini-4-neon`-only and `claude-opus-5-5`-only controls on the full 89 tasks (or a fixed-seed 30-task multi-pass subset) remain open; only a 6-task `gemini-4-neon` Baseline ReAct control has been run so far. On PIE verification, precision is `100%` (`9/9`, `0` false rejects), while recall on audited failures is `12.5%` on clean TB 2.1 v3 (`1/8`), `40.0%` on TB 2.1 v2 (`4/10`), and `50.0%` on the TB 4.1 v3 pilot (`3/6`).
+3. **Open Controls & PIE Verifier Tradeoff:** Single-model `gemini-4-neon`-only and `claude-opus-5-5`-only controls on full-89 TB 2.1 (or a fixed-seed 30-task multi-pass subset) and on the 9-task TB 4.1 pilot remain open; only a 6-task `gemini-4-neon` Baseline ReAct control has been run so far. On PIE verification, gated `v2/v3` achieved `100%` precision (`9/9`, `0` false rejects) with `30.0%` overall audited-failure recall (`12.5%` clean TB 2.1 v3, `40.0%` TB 2.1 v2, `50.0%` TB 4.1 v3), whereas unconditional `gpt-6-luna` auditing in `v4` raised TB 4.1 failure recall to `83.3%` (`5/6`) while breaking `100%` precision (`12/13 = 92.3%`, `1` false reject on `formal-crypto`) at `8.4x` PIE spend.
 4. **Provider Cybersecurity Policies:** 2 of the 89 TB 2.1 tasks (`break-filter-js-from-html`, `vulnerable-secret`) trigger upstream provider cybersecurity/XSS refusal filters across frontier APIs; QT-Fusion v3 cleanly caps all-provider empty refusal loops at `$0.03-$0.07` instead of burning 32 empty turns.
 5. **Persistent Capability Gaps (5/89 tasks):** `install-windows-3.11`, `make-doom-for-mips`, `make-mips-interpreter`, `pytorch-model-cli`, and `video-processing` failed in both full sweeps without harness errors, reflecting genuine domain/hidden-test generalization ceilings.
 

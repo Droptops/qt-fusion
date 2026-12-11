@@ -1,0 +1,513 @@
+{
+  "dataset": "harbor-framework/terminal-bench",
+  "version": "v4.1.0",
+  "git_commit": "4070d6cef56a7d20cb5dc98d5e10ada88a6b9440",
+  "job_name": "tb41_pilot10_v4",
+  "agent": "qt_fusion.harbor_agent:QTFusionHarborAgent",
+  "agent_version": "4.0.0",
+  "qt_fusion_commit": "25d3ff4",
+  "profile": "trifamily_v4",
+  "max_turns": 64,
+  "pie_repair_bonus_turns": 8,
+  "task_timeout_s": 1800,
+  "n_concurrent": 3,
+  "host_arch": "linux/arm64",
+  "selection_rule": "Exact 9 native linux/arm64-verified tasks from the deterministic 10-task TB 4.1 stratified pilot (cad-model excluded because its verifier cascadio==0.0.17 lacks a manylinux_aarch64 wheel and qemu-x86_64 uv sync hits QEMU internal SIGSEGV).",
+  "summary": {
+    "n_total": 9,
+    "n_pass": 1,
+    "n_fail": 8,
+    "n_exceptions": 0,
+    "pass_rate_arm64_verified": 0.1111,
+    "total_input_tokens": 24881508,
+    "total_cached_tokens": 16486994,
+    "overall_cache_hit_rate": 0.6626,
+    "total_output_tokens": 1138189,
+    "total_thought_tokens": 584272,
+    "total_cost_usd": 26.964594,
+    "mean_cost_usd": 2.996066,
+    "median_cost_usd": 3.429288,
+    "pie_verdicts": 16,
+    "pie_dual_stage_audits": 16,
+    "pie_rejects": 13,
+    "pie_rejects_on_failing_tasks": 12,
+    "pie_false_rejects_on_passing_tasks": 1,
+    "pie_audited_failing_tasks": 6,
+    "pie_caught_failing_tasks": 5,
+    "pie_failure_recall_tasks": 0.8333,
+    "pie_spend_usd": 0.825825
+  },
+  "role_breakdown": {
+    "executor": {
+      "calls": 436,
+      "input_tokens": 23062107,
+      "cached_tokens": 15921050,
+      "output_tokens": 1061758,
+      "thought_tokens": 581094,
+      "cost_usd": 20.272182
+    },
+    "architect_rescue": {
+      "calls": 26,
+      "input_tokens": 1119159,
+      "cached_tokens": 409870,
+      "output_tokens": 16479,
+      "thought_tokens": 0,
+      "cost_usd": 4.470758
+    },
+    "pie_auditor_terminal": {
+      "calls": 16,
+      "input_tokens": 90630,
+      "cached_tokens": 0,
+      "output_tokens": 35815,
+      "thought_tokens": 0,
+      "cost_usd": 0.809115
+    },
+    "architect_rescue_failover_openai": {
+      "calls": 7,
+      "input_tokens": 205817,
+      "cached_tokens": 76640,
+      "output_tokens": 3575,
+      "thought_tokens": 0,
+      "cost_usd": 0.413741
+    },
+    "executor_failover_openai": {
+      "calls": 14,
+      "input_tokens": 151365,
+      "cached_tokens": 76380,
+      "output_tokens": 5070,
+      "thought_tokens": 0,
+      "cost_usd": 0.29604
+    },
+    "executor_failover_anthropic": {
+      "calls": 2,
+      "input_tokens": 61401,
+      "cached_tokens": 3054,
+      "output_tokens": 0,
+      "thought_tokens": 0,
+      "cost_usd": 0.295553
+    },
+    "architect": {
+      "calls": 9,
+      "input_tokens": 9626,
+      "cached_tokens": 0,
+      "output_tokens": 7992,
+      "thought_tokens": 0,
+      "cost_usd": 0.24793
+    },
+    "forced_final_synthesis": {
+      "calls": 2,
+      "input_tokens": 21945,
+      "cached_tokens": 0,
+      "output_tokens": 5673,
+      "thought_tokens": 2992,
+      "cost_usd": 0.061469
+    },
+    "architect_rescue_failover_gemini": {
+      "calls": 1,
+      "input_tokens": 47055,
+      "cached_tokens": 0,
+      "output_tokens": 366,
+      "thought_tokens": 186,
+      "cost_usd": 0.061015
+    },
+    "architect_failover_openai": {
+      "calls": 1,
+      "input_tokens": 1014,
+      "cached_tokens": 0,
+      "output_tokens": 1461,
+      "thought_tokens": 0,
+      "cost_usd": 0.020067
+    },
+    "pie_decision_terminal": {
+      "calls": 16,
+      "input_tokens": 111389,
+      "cached_tokens": 0,
+      "output_tokens": 0,
+      "thought_tokens": 0,
+      "cost_usd": 0.01671
+    }
+  },
+  "trials": [
+    {
+      "task": "atrx-vep-crispr",
+      "trial_dir": "atrx-vep-crispr__RNmo9WZ",
+      "category": "Science",
+      "status": "FAIL",
+      "reward": 0.0,
+      "exception_type": null,
+      "turns_used": 64,
+      "wall_time_s": 1748.9,
+      "agent_wall_time_s": 1699.21,
+      "input_tokens": 5240365,
+      "cached_tokens": 3764341,
+      "cache_hit_rate": 0.7183,
+      "output_tokens": 209824,
+      "thought_tokens": 135982,
+      "cost_usd": 4.671524,
+      "pie_audits": 3,
+      "pie_interventions": 3,
+      "pie_verdicts": [
+        {
+          "turn": 51,
+          "action": "revise",
+          "calibrated_prob": 0.5,
+          "rubric_score": 0.996,
+          "approved": false,
+          "verifier_backend": "gemini-decision-1+openai:gpt-6-luna"
+        },
+        {
+          "turn": 62,
+          "action": "revise",
+          "calibrated_prob": 0.5,
+          "rubric_score": 0.9908,
+          "approved": false,
+          "verifier_backend": "gemini-decision-1+openai:gpt-6-luna"
+        },
+        {
+          "turn": 64,
+          "action": "rollback_and_replan",
+          "calibrated_prob": 0.0884,
+          "rubric_score": 0.6155,
+          "approved": false,
+          "verifier_backend": "gemini-decision-1+openai:gpt-6-luna"
+        }
+      ],
+      "role_calls": {
+        "architect": 1,
+        "architect_failover_openai": 1,
+        "executor": 59,
+        "pie_decision_terminal": 3,
+        "pie_auditor_terminal": 3,
+        "architect_rescue": 1,
+        "architect_rescue_failover_openai": 4
+      }
+    },
+    {
+      "task": "batched-eval-parity",
+      "trial_dir": "batched-eval-parity__Ze3QmMw",
+      "category": "ML",
+      "status": "FAIL",
+      "reward": 0.0,
+      "exception_type": null,
+      "turns_used": 66,
+      "wall_time_s": 880.32,
+      "agent_wall_time_s": 822.31,
+      "input_tokens": 2614820,
+      "cached_tokens": 1629583,
+      "cache_hit_rate": 0.6232,
+      "output_tokens": 85008,
+      "thought_tokens": 48548,
+      "cost_usd": 2.682389,
+      "pie_audits": 0,
+      "pie_interventions": 0,
+      "pie_verdicts": [],
+      "role_calls": {
+        "architect": 1,
+        "executor": 60,
+        "architect_rescue": 4,
+        "forced_final_synthesis": 1
+      }
+    },
+    {
+      "task": "biped-contact-dynamics",
+      "trial_dir": "biped-contact-dynamics__5P3GZvc",
+      "category": "Science",
+      "status": "FAIL",
+      "reward": 0.0,
+      "exception_type": null,
+      "turns_used": 39,
+      "wall_time_s": 1988.57,
+      "agent_wall_time_s": 1863.29,
+      "input_tokens": 2079308,
+      "cached_tokens": 1302667,
+      "cache_hit_rate": 0.6265,
+      "output_tokens": 165509,
+      "thought_tokens": 46284,
+      "cost_usd": 2.405132,
+      "pie_audits": 0,
+      "pie_interventions": 0,
+      "pie_verdicts": [],
+      "role_calls": {
+        "architect": 1,
+        "executor": 37,
+        "forced_final_synthesis": 1
+      }
+    },
+    {
+      "task": "bun-sourcemap-leak",
+      "trial_dir": "bun-sourcemap-leak__abh5xUH",
+      "category": "Software",
+      "status": "FAIL",
+      "reward": 0.0,
+      "exception_type": null,
+      "turns_used": 26,
+      "wall_time_s": 514.56,
+      "agent_wall_time_s": 472.19,
+      "input_tokens": 678905,
+      "cached_tokens": 424799,
+      "cache_hit_rate": 0.6257,
+      "output_tokens": 55576,
+      "thought_tokens": 31197,
+      "cost_usd": 1.069063,
+      "pie_audits": 2,
+      "pie_interventions": 1,
+      "pie_verdicts": [
+        {
+          "turn": 22,
+          "action": "revise",
+          "calibrated_prob": 0.5,
+          "rubric_score": 0.9911,
+          "approved": false,
+          "verifier_backend": "gemini-decision-1+openai:gpt-6-luna"
+        },
+        {
+          "turn": 26,
+          "action": "accept",
+          "calibrated_prob": 0.9643,
+          "rubric_score": 1.0,
+          "approved": true,
+          "verifier_backend": "gemini-decision-1+openai:gpt-6-luna"
+        }
+      ],
+      "role_calls": {
+        "architect": 1,
+        "executor": 23,
+        "pie_decision_terminal": 2,
+        "pie_auditor_terminal": 2,
+        "architect_rescue": 2
+      }
+    },
+    {
+      "task": "cargo-flight-dispatch",
+      "trial_dir": "cargo-flight-dispatch__8595vF6",
+      "category": "Operations",
+      "status": "FAIL",
+      "reward": 0.0,
+      "exception_type": null,
+      "turns_used": 37,
+      "wall_time_s": 1441.53,
+      "agent_wall_time_s": 1403.34,
+      "input_tokens": 2507143,
+      "cached_tokens": 1682644,
+      "cache_hit_rate": 0.6711,
+      "output_tokens": 189599,
+      "thought_tokens": 142396,
+      "cost_usd": 3.429288,
+      "pie_audits": 3,
+      "pie_interventions": 3,
+      "pie_verdicts": [
+        {
+          "turn": 25,
+          "action": "revise",
+          "calibrated_prob": 0.5,
+          "rubric_score": 0.9868,
+          "approved": false,
+          "verifier_backend": "gemini-decision-1+openai:gpt-6-luna"
+        },
+        {
+          "turn": 33,
+          "action": "revise",
+          "calibrated_prob": 0.5,
+          "rubric_score": 0.9666,
+          "approved": false,
+          "verifier_backend": "gemini-decision-1+openai:gpt-6-luna"
+        },
+        {
+          "turn": 37,
+          "action": "revise",
+          "calibrated_prob": 0.5,
+          "rubric_score": 0.9855,
+          "approved": false,
+          "verifier_backend": "gemini-decision-1+openai:gpt-6-luna"
+        }
+      ],
+      "role_calls": {
+        "architect": 1,
+        "executor": 30,
+        "executor_failover_openai": 3,
+        "pie_decision_terminal": 3,
+        "pie_auditor_terminal": 3,
+        "architect_rescue": 4
+      }
+    },
+    {
+      "task": "cumulative-layout-shift",
+      "trial_dir": "cumulative-layout-shift__amhWodx",
+      "category": "Software",
+      "status": "FAIL",
+      "reward": 0.0,
+      "exception_type": null,
+      "turns_used": 81,
+      "wall_time_s": 1671.57,
+      "agent_wall_time_s": 1369.45,
+      "input_tokens": 3233346,
+      "cached_tokens": 2053904,
+      "cache_hit_rate": 0.6352,
+      "output_tokens": 88454,
+      "thought_tokens": 30433,
+      "cost_usd": 3.488429,
+      "pie_audits": 3,
+      "pie_interventions": 3,
+      "pie_verdicts": [
+        {
+          "turn": 65,
+          "action": "rollback_and_replan",
+          "calibrated_prob": 0.1027,
+          "rubric_score": 0.7023,
+          "approved": false,
+          "verifier_backend": "gemini-decision-1+openai:gpt-6-luna"
+        },
+        {
+          "turn": 73,
+          "action": "rollback_and_replan",
+          "calibrated_prob": 0.0382,
+          "rubric_score": 0.4259,
+          "approved": false,
+          "verifier_backend": "gemini-decision-1+openai:gpt-6-luna"
+        },
+        {
+          "turn": 81,
+          "action": "rollback_and_replan",
+          "calibrated_prob": 0.01,
+          "rubric_score": 0.4943,
+          "approved": false,
+          "verifier_backend": "gemini-decision-1+openai:gpt-6-luna"
+        }
+      ],
+      "role_calls": {
+        "architect": 1,
+        "executor": 72,
+        "architect_rescue": 8,
+        "pie_decision_terminal": 3,
+        "pie_auditor_terminal": 3
+      }
+    },
+    {
+      "task": "data-anonymization",
+      "trial_dir": "data-anonymization__UXBSWUv",
+      "category": "Software",
+      "status": "FAIL",
+      "reward": 0.0,
+      "exception_type": null,
+      "turns_used": 46,
+      "wall_time_s": 1298.94,
+      "agent_wall_time_s": 1108.33,
+      "input_tokens": 2339482,
+      "cached_tokens": 1688267,
+      "cache_hit_rate": 0.7216,
+      "output_tokens": 115008,
+      "thought_tokens": 65329,
+      "cost_usd": 2.066435,
+      "pie_audits": 1,
+      "pie_interventions": 0,
+      "pie_verdicts": [
+        {
+          "turn": 46,
+          "action": "accept",
+          "calibrated_prob": 0.9666,
+          "rubric_score": 1.0,
+          "approved": true,
+          "verifier_backend": "gemini-decision-1+openai:gpt-6-luna"
+        }
+      ],
+      "role_calls": {
+        "architect": 1,
+        "executor": 45,
+        "pie_decision_terminal": 1,
+        "pie_auditor_terminal": 1
+      }
+    },
+    {
+      "task": "formal-crypto",
+      "trial_dir": "formal-crypto__Hs7vBcj",
+      "category": "Security",
+      "status": "PASS",
+      "reward": 1.0,
+      "exception_type": null,
+      "turns_used": 66,
+      "wall_time_s": 1409.94,
+      "agent_wall_time_s": 952.2,
+      "input_tokens": 2719978,
+      "cached_tokens": 1590371,
+      "cache_hit_rate": 0.5847,
+      "output_tokens": 72622,
+      "thought_tokens": 33758,
+      "cost_usd": 3.718671,
+      "pie_audits": 2,
+      "pie_interventions": 1,
+      "pie_verdicts": [
+        {
+          "turn": 64,
+          "action": "revise",
+          "calibrated_prob": 0.5,
+          "rubric_score": 0.9866,
+          "approved": false,
+          "verifier_backend": "gemini-decision-1+openai:gpt-6-luna"
+        },
+        {
+          "turn": 66,
+          "action": "accept",
+          "calibrated_prob": 0.8303,
+          "rubric_score": 0.975,
+          "approved": true,
+          "verifier_backend": "gemini-decision-1+openai:gpt-6-luna"
+        }
+      ],
+      "role_calls": {
+        "architect": 1,
+        "executor_failover_openai": 11,
+        "executor_failover_anthropic": 2,
+        "executor": 46,
+        "architect_rescue": 6,
+        "architect_rescue_failover_gemini": 1,
+        "architect_rescue_failover_openai": 3,
+        "pie_decision_terminal": 2,
+        "pie_auditor_terminal": 2
+      }
+    },
+    {
+      "task": "layout-config-recreation",
+      "trial_dir": "layout-config-recreation__naziGZb",
+      "category": "Media",
+      "status": "FAIL",
+      "reward": 0.0,
+      "exception_type": null,
+      "turns_used": 66,
+      "wall_time_s": 1727.44,
+      "agent_wall_time_s": 1661.44,
+      "input_tokens": 3468161,
+      "cached_tokens": 2350418,
+      "cache_hit_rate": 0.6777,
+      "output_tokens": 156589,
+      "thought_tokens": 50345,
+      "cost_usd": 3.433663,
+      "pie_audits": 2,
+      "pie_interventions": 2,
+      "pie_verdicts": [
+        {
+          "turn": 65,
+          "action": "rollback_and_replan",
+          "calibrated_prob": 0.0292,
+          "rubric_score": 0.5708,
+          "approved": false,
+          "verifier_backend": "gemini-decision-1+openai:gpt-6-luna"
+        },
+        {
+          "turn": 66,
+          "action": "rollback_and_replan",
+          "calibrated_prob": 0.081,
+          "rubric_score": 0.5417,
+          "approved": false,
+          "verifier_backend": "gemini-decision-1+openai:gpt-6-luna"
+        }
+      ],
+      "role_calls": {
+        "architect": 1,
+        "executor": 64,
+        "pie_decision_terminal": 2,
+        "pie_auditor_terminal": 2,
+        "architect_rescue": 1
+      }
+    }
+  ]
+}

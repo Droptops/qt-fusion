@@ -1,0 +1,110 @@
+{
+    "id": "ce89496d-15c6-417a-9d9e-7ee1f4a38c44",
+    "task_name": "terminal-bench/formal-crypto",
+    "trial_name": "formal-crypto__Hs7vBcj",
+    "trial_uri": "file:///home/droptops/tb41_runs/harbor_tb41_pilot10_v4/tb41_pilot10_v4/formal-crypto__Hs7vBcj",
+    "task_id": {
+        "path": "/home/droptops/tb41/tasks/formal-crypto"
+    },
+    "source": "tasks",
+    "task_checksum": "b1b449e32dcce2a78ad95f3382016fbfbebd3f6292f27ca0ce31e8dc68241345",
+    "config": {
+        "task": {
+            "path": "/home/droptops/tb41/tasks/formal-crypto",
+            "git_url": null,
+            "git_commit_id": null,
+            "name": null,
+            "ref": null,
+            "overwrite": false,
+            "download_dir": null,
+            "source": "tasks"
+        },
+        "trial_name": "formal-crypto__Hs7vBcj",
+        "trials_dir": "/home/droptops/tb41_runs/harbor_tb41_pilot10_v4/tb41_pilot10_v4",
+        "install_only": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": null,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": null,
+            "import_path": "qt_fusion.harbor_agent:QTFusionHarborAgent",
+            "model_name": null,
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {},
+            "mcp_servers": []
+        },
+        "environment": {
+            "type": "docker",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "job_id": "d3bdfeb6-7e26-4cd2-b421-6b4d6fceb009"
+    },
+    "agent_info": {
+        "name": "qt-fusion",
+        "version": "4.0.0",
+        "model_info": null
+    },
+    "agent_result": {
+        "n_input_tokens": 2719978,
+        "n_cache_tokens": null,
+        "n_output_tokens": 72622,
+        "cost_usd": 3.718671,
+        "rollout_details": null,
+        "metadata": null
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 1.0
+        }
+    },
+    "exception_info": null,
+    "started_at": "2026-12-11T01:45:24.689255Z",
+    "finished_at": "2026-12-11T02:08:54.632956Z",
+    "environment_setup": {
+        "started_at": "2026-12-11T01:45:24.692737Z",
+        "finished_at": "2026-12-11T01:45:57.979031Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-11T01:45:57.979056Z",
+        "finished_at": "2026-12-11T01:45:57.979097Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-11T01:45:57.979145Z",
+        "finished_at": "2026-12-11T02:01:50.178731Z"
+    },
+    "verifier": {
+        "started_at": "2026-12-11T02:02:03.140244Z",
+        "finished_at": "2026-12-11T02:08:54.632944Z"
+    },
+    "step_results": null
+}

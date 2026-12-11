@@ -1,0 +1,12 @@
+{
+    "task": {
+        "path": "/home/droptops/tb41/tasks/formal-crypto",
+        "source": "tasks"
+    },
+    "trial_name": "formal-crypto__Hs7vBcj",
+    "trials_dir": "/home/droptops/tb41_runs/harbor_tb41_pilot10_v4/tb41_pilot10_v4",
+    "agent": {
+        "import_path": "qt_fusion.harbor_agent:QTFusionHarborAgent"
+    },
+    "job_id": "d3bdfeb6-7e26-4cd2-b421-6b4d6fceb009"
+}
