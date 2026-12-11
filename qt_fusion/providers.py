@@ -166,45 +166,49 @@ class UnifiedLLMClient:
         self._anthropic_client: Any = None
 
     def _get_gemini_client(self, api_version: str = "v1") -> Any:
+        if api_version == "v1beta" and self._gemini_v1beta is not None:
+            return self._gemini_v1beta
+        if api_version != "v1beta" and self._gemini_v1 is not None:
+            return self._gemini_v1
         from google import genai  # type: ignore[import-untyped]
 
         api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
         if not api_key:
             raise RuntimeError("GEMINI_API_KEY is not set in environment.")
         if api_version == "v1beta":
-            if self._gemini_v1beta is None:
-                self._gemini_v1beta = genai.Client(
-                    api_key=api_key,
-                    http_options={"api_version": "v1beta"},
-                )
+            self._gemini_v1beta = genai.Client(
+                api_key=api_key,
+                http_options={"api_version": "v1beta"},
+            )
             return self._gemini_v1beta
-        if self._gemini_v1 is None:
-            self._gemini_v1 = genai.Client(api_key=api_key)
+        self._gemini_v1 = genai.Client(api_key=api_key)
         return self._gemini_v1
 
     def _get_openai_client(self, base_url: Optional[str] = None) -> Any:
+        key = base_url or "__default__"
+        if key in self._openai_clients:
+            return self._openai_clients[key]
         from openai import OpenAI  # type: ignore[import-untyped]
 
-        key = base_url or "__default__"
-        if key not in self._openai_clients:
-            if base_url:
-                api_key = os.environ.get("OPENAI_API_KEY") or "EMPTY"
-                self._openai_clients[key] = OpenAI(api_key=api_key, base_url=base_url)
-            else:
-                api_key = os.environ.get("OPENAI_API_KEY")
-                if not api_key:
-                    raise RuntimeError("OPENAI_API_KEY is not set in environment.")
-                self._openai_clients[key] = OpenAI(api_key=api_key)
+        if base_url:
+            api_key = os.environ.get("OPENAI_API_KEY") or "EMPTY"
+            self._openai_clients[key] = OpenAI(api_key=api_key, base_url=base_url)
+        else:
+            api_key = os.environ.get("OPENAI_API_KEY")
+            if not api_key:
+                raise RuntimeError("OPENAI_API_KEY is not set in environment.")
+            self._openai_clients[key] = OpenAI(api_key=api_key)
         return self._openai_clients[key]
 
     def _get_anthropic_client(self) -> Any:
+        if self._anthropic_client is not None:
+            return self._anthropic_client
         from anthropic import Anthropic  # type: ignore[import-untyped]
 
-        if self._anthropic_client is None:
-            api_key = os.environ.get("ANTHROPIC_API_KEY")
-            if not api_key:
-                raise RuntimeError("ANTHROPIC_API_KEY is not set in environment.")
-            self._anthropic_client = Anthropic(api_key=api_key)
+        api_key = os.environ.get("ANTHROPIC_API_KEY")
+        if not api_key:
+            raise RuntimeError("ANTHROPIC_API_KEY is not set in environment.")
+        self._anthropic_client = Anthropic(api_key=api_key)
         return self._anthropic_client
 
     def chat(
