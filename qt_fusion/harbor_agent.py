@@ -17,6 +17,7 @@ import json
 import os
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Optional
 
@@ -166,7 +167,7 @@ class QTFusionHarborAgent(_HarborBaseAgent):
         return "qt-fusion"
 
     def version(self) -> Optional[str]:
-        return "3.0.0"
+        return "4.0.0"
 
     async def setup(self, environment: Any) -> None:
         return None
@@ -176,8 +177,35 @@ class QTFusionHarborAgent(_HarborBaseAgent):
         cfg = auto_select_config(prefer_profile=profile)
         if os.environ.get("QT_FUSION_MAX_TURNS"):
             cfg.max_turns = int(os.environ["QT_FUSION_MAX_TURNS"])
-        # Default cooperative wall-clock deadline (780s) leaves 120s margin before Harbor's 900s hard kill
-        cfg.task_timeout_s = int(os.environ.get("QT_FUSION_TASK_TIMEOUT_S", "780"))
+        if os.environ.get("QT_FUSION_EXECUTOR_THINKING"):
+            cfg.executor = replace(
+                cfg.executor,
+                thinking_level=os.environ["QT_FUSION_EXECUTOR_THINKING"].strip(),
+            )
+        if os.environ.get("QT_FUSION_FALLBACK_REASONING") and cfg.fallback_executor is not None:
+            cfg.fallback_executor = replace(
+                cfg.fallback_executor,
+                reasoning_effort=os.environ["QT_FUSION_FALLBACK_REASONING"].strip(),
+            )
+        if os.environ.get("QT_FUSION_AUDITOR_REASONING"):
+            cfg.auditor = replace(
+                cfg.auditor,
+                reasoning_effort=os.environ["QT_FUSION_AUDITOR_REASONING"].strip(),
+            )
+        if os.environ.get("QT_FUSION_PIE_REPAIR_BONUS_TURNS"):
+            cfg.thresholds = replace(
+                cfg.thresholds,
+                pie_repair_bonus_turns=int(os.environ["QT_FUSION_PIE_REPAIR_BONUS_TURNS"]),
+            )
+        if os.environ.get("QT_FUSION_CROSS_FAMILY_FINAL_AUDIT"):
+            val = os.environ["QT_FUSION_CROSS_FAMILY_FINAL_AUDIT"].strip().lower()
+            cfg.thresholds = replace(
+                cfg.thresholds,
+                always_cross_family_final_audit=val in ("1", "true", "yes", "on"),
+            )
+        # Respect explicit env override, otherwise use profile default (780s for v3/TB2.1, 1800s for v4/TB4.1)
+        default_timeout = str(cfg.task_timeout_s if cfg.task_timeout_s != 900 else 780)
+        cfg.task_timeout_s = int(os.environ.get("QT_FUSION_TASK_TIMEOUT_S", default_timeout))
         return cfg
 
     async def run(self, instruction: str, environment: Any, context: Any) -> None:

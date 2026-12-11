@@ -1044,6 +1044,330 @@ def test_v3_openai_compat_does_not_force_unsupported_none_reasoning_effort() -> 
     assert "reasoning_effort" not in calls[1]
 
 
+# ======================================================================
+# QT-Fusion v4 Long-Horizon Compaction, Bonus Repair, Stall & Cross-Family PIE Tests
+# ======================================================================
+
+
+def test_v4_compaction_shrinks_old_write_file_shell_args_and_is_epoch_stable() -> None:
+    """v4 compaction must compact old write_file/run_shell args, preserve thought sigs, and stay epoch-stable."""
+    import json as _json
+    from qt_fusion.agent import _compact_messages_for_llm
+
+    big_file = "def f():\n" + ("    x = 1234567890\n" * 400)
+    big_shell = "cat <<'EOF' > /app/script.py\n" + ("print('hello world')\n" * 200) + "EOF"
+    msgs: List[Dict[str, Any]] = [{"role": "user", "content": "Solve long task"}]
+    for i in range(10):
+        tc_name = "write_file" if i % 2 == 0 else "run_shell"
+        tc_args = (
+            {"path": f"/app/f{i}.py", "content": big_file}
+            if tc_name == "write_file"
+            else {"command": big_shell}
+        )
+        msgs.append(
+            {
+                "role": "assistant",
+                "content": f"Step {i} " + ("notes " * 400),
+                "_gemini_thought_signatures": [f"sig_{i}"],
+                "tool_calls": [
+                    {
+                        "id": f"c{i}",
+                        "type": "function",
+                        "function": {"name": tc_name, "arguments": _json.dumps(tc_args)},
+                    }
+                ],
+            }
+        )
+        msgs.append(
+            {
+                "role": "tool",
+                "tool_call_id": f"c{i}",
+                "name": tc_name,
+                "content": f"OUT_{i}_" + ("Y" * 3000),
+            }
+        )
+
+    # 1. With epoch_stride=6 and keep_recent_tools=4, n_tools=10 -> compact first 6 tool turns
+    c10 = _compact_messages_for_llm(
+        msgs,
+        keep_recent_tools=4,
+        max_old_tool_chars=700,
+        max_old_write_file_chars=400,
+        max_old_shell_chars=1200,
+        epoch_stride=6,
+    )
+    # Earlier write_file arg (index 1) and run_shell arg (index 3) compacted; thought signatures intact!
+    a0_args = _json.loads(c10[1]["tool_calls"][0]["function"]["arguments"])
+    a1_args = _json.loads(c10[3]["tool_calls"][0]["function"]["arguments"])
+    assert "[compacted wrote" in a0_args["content"]
+    assert "[compacted" in a1_args["command"]
+    assert "[compacted" in c10[1]["content"]
+    assert c10[1]["_gemini_thought_signatures"] == ["sig_0"]
+    # Recent assistant turn (index 19) kept verbatim
+    a_recent_args = _json.loads(c10[19]["tool_calls"][0]["function"]["arguments"])
+    assert "[compacted" not in a_recent_args["command"]
+    # Original unmutated
+    assert "[compacted" not in msgs[1]["tool_calls"][0]["function"]["arguments"]
+
+    # 2. Epoch stability: adding 1 more turn (n_tools=11) keeps the exact same compacted prefix (c11[:len(c10)] == c10)!
+    msgs11 = list(msgs) + [
+        {
+            "role": "assistant",
+            "content": "Step 10",
+            "_gemini_thought_signatures": ["sig_10"],
+            "tool_calls": [
+                {"id": "c10", "type": "function", "function": {"name": "run_shell", "arguments": '{"command": "ls"}'}}
+            ],
+        },
+        {"role": "tool", "tool_call_id": "c10", "name": "run_shell", "content": "ok"},
+    ]
+    c11 = _compact_messages_for_llm(
+        msgs11,
+        keep_recent_tools=4,
+        max_old_tool_chars=700,
+        max_old_write_file_chars=400,
+        max_old_shell_chars=1200,
+        epoch_stride=6,
+    )
+    assert c11[: len(c10)] == c10
+
+    # 3. Soft total-history ceiling triggers second-pass tightening on compacted older messages
+    c_tight = _compact_messages_for_llm(
+        msgs,
+        keep_recent_tools=4,
+        max_old_tool_chars=700,
+        max_old_write_file_chars=400,
+        max_old_shell_chars=1200,
+        epoch_stride=6,
+        max_history_chars=12000,
+    )
+    assert len(c_tight[2]["content"]) < len(c10[2]["content"])
+
+
+def test_v4_pie_rejection_at_max_turns_grants_bonus_repair_turns_and_architect_rescue(tmp_path: Path) -> None:
+    """When PIE rejects on the final turn (local_turn == max_turns), v4 must grant bonus turns and escalate to Architect."""
+    from qt_fusion.config import make_trifamily_v4
+
+    cfg = make_trifamily_v4()
+    cfg.max_turns = 2
+    cfg.thresholds = PIEThresholds(
+        pie_repair_bonus_turns=4,
+        escalation_turns=2,
+        always_cross_family_final_audit=False,
+    )
+
+    mock = MockLLMClient(
+        chat_responses=[
+            # Architect plan
+            LLMResponse(text="Plan: create answer.txt", model="claude-opus-5-5", provider="anthropic"),
+            # Turn 1/2: executor writes incomplete file
+            LLMResponse(
+                text="",
+                tool_calls=[ToolCall("t1", "write_file", {"path": "answer.txt", "content": "draft\n"})],
+                model="gemini-4-neon",
+                provider="gemini",
+            ),
+            # Turn 2/2 (FINAL TURN!): executor submits incomplete work -> PIE catches it!
+            LLMResponse(
+                text="",
+                tool_calls=[ToolCall("t2", "submit_final", {"summary": "done", "verification_evidence": "wrote draft"})],
+                model="gemini-4-neon",
+                provider="gemini",
+            ),
+            # PIE auditor #1 critique
+            LLMResponse(
+                text='{"all_requirements_prob": 0.1, "completion_score_0_to_4": 1.0, "missing_or_failed": ["answer.txt must contain final_ok"], "recommended_action": "revise", "next_verification_command": "write final_ok and verify"}',
+                model="gpt-6-luna",
+                provider="openai",
+            ),
+            # Turn 3 (BONUS REPAIR TURN via architect_rescue!): Claude Opus 5.5 fixes and resubmits!
+            LLMResponse(
+                text="",
+                tool_calls=[
+                    ToolCall("t3", "write_file", {"path": "answer.txt", "content": "final_ok\n"}),
+                    ToolCall("t4", "submit_final", {"summary": "fixed", "verification_evidence": "verified answer.txt == final_ok exit=0"}),
+                ],
+                model="claude-opus-5-5",
+                provider="anthropic",
+            ),
+        ],
+        decision_responses=[
+            {
+                "all_requirements_verified": DecisionResult("all_requirements_verified", "noul", 0.90, noul=0.10),
+                "trajectory_healthy": DecisionResult("trajectory_healthy", "choice", 0.90, choice="revise"),
+                "completion_score": DecisionResult("completion_score", "score", 0.90, score=1.0),
+            },
+            {
+                "all_requirements_verified": DecisionResult("all_requirements_verified", "noul", 0.98, noul=0.98),
+                "trajectory_healthy": DecisionResult("trajectory_healthy", "choice", 0.98, choice="accept"),
+                "completion_score": DecisionResult("completion_score", "score", 0.98, score=4.0),
+            },
+        ],
+    )
+
+    agent = QTFusionAgent(cfg, client=mock)
+    res = agent.run("Write final_ok to answer.txt", LocalSandbox(tmp_path), mode=TaskMode.TERMINAL)
+    assert res.pie_audits == 2
+    assert res.pie_interventions == 1
+    assert (tmp_path / "answer.txt").read_text(encoding="utf-8") == "final_ok\n"
+    # Turn 3 must have run as architect_rescue (Claude Opus 5.5) despite max_turns=2!
+    roles = [c["role"] for c in mock.chat_calls]
+    assert "architect_rescue" in roles
+
+
+def test_v4_progress_stall_triggers_architect_checkpoint_on_exit0_spin(tmp_path: Path) -> None:
+    """Even when every command exits 0, spinning without verified passes must trigger an Architect rescue checkpoint."""
+    from qt_fusion.config import make_trifamily_v4
+
+    cfg = make_trifamily_v4()
+    cfg.max_turns = 8
+    cfg.enable_pie_gating = False
+    cfg.thresholds = PIEThresholds(
+        progress_stall_turns=3,
+        checkpoint_turn_interval=3,
+        escalation_turns=2,
+    )
+
+    responses = [LLMResponse(text="Plan: inspect and solve", model="claude-opus-5-5", provider="anthropic")]
+    # 3 exit-0 read-only commands (no writes, no verified test passes) -> stalls after turn 3!
+    for i in range(3):
+        responses.append(
+            LLMResponse(
+                text="",
+                tool_calls=[ToolCall(f"s{i}", "run_shell", {"command": "echo inspecting"})],
+                model="gemini-4-neon",
+                provider="gemini",
+            )
+        )
+    # Turn 4 must escalate to architect_rescue (Claude Opus 5.5)!
+    responses.append(
+        LLMResponse(
+            text="",
+            tool_calls=[
+                ToolCall("w1", "write_file", {"path": "out.txt", "content": "done\n"}),
+                ToolCall("sub", "submit_final", {"summary": "solved at checkpoint", "verification_evidence": "verified"}),
+            ],
+            model="claude-opus-5-5",
+            provider="anthropic",
+        )
+    )
+
+    mock = MockLLMClient(chat_responses=responses)
+    agent = QTFusionAgent(cfg, client=mock)
+    res = agent.run("Solve stalled task", LocalSandbox(tmp_path), mode=TaskMode.TERMINAL)
+    roles = [c["role"] for c in mock.chat_calls]
+    assert roles.count("executor") == 3
+    assert roles.count("architect_rescue") == 1
+    assert (tmp_path / "out.txt").read_text(encoding="utf-8") == "done\n"
+    assert res.final_answer == "solved at checkpoint"
+
+
+def test_v4_true_cross_family_final_audit_always_calls_openai_auditor_for_gemini_executor() -> None:
+    """On trifamily_v4, even if gemini-decision-1 scores 0.96, OpenAI GPT-6 Luna MUST audit the Gemini executor."""
+    from qt_fusion.config import make_trifamily_v4
+
+    cfg = make_trifamily_v4()
+    assert cfg.thresholds.always_cross_family_final_audit is True
+    assert cfg.executor.family == "gemini"
+    assert cfg.decision_model is not None and cfg.decision_model.family == "gemini"
+    assert cfg.auditor.family == "openai"
+
+    mock = MockLLMClient(
+        chat_responses=[
+            LLMResponse(
+                text='{"all_requirements_prob": 0.30, "completion_score_0_to_4": 2.0, "missing_or_failed": ["Edge case 6/37 failed: empty input not handled"], "recommended_action": "revise", "next_verification_command": "test empty input case"}',
+                model="gpt-6-luna",
+                provider="openai",
+            )
+        ],
+        decision_responses=[
+            {
+                "all_requirements_verified": DecisionResult("all_requirements_verified", "noul", 0.96, noul=0.96),
+                "trajectory_healthy": DecisionResult("trajectory_healthy", "choice", 0.96, choice="accept"),
+                "completion_score": DecisionResult("completion_score", "score", 0.96, score=3.9),
+            }
+        ],
+    )
+    verifier = CrossFamilyPIEVerifier(mock, cfg)
+    verdict = verifier.audit_terminal_state(
+        task_instruction="Handle all edge cases including empty input.",
+        trajectory_summary="ran partial smoke test, 31/37 passed",
+        verification_output="Smoke test output: basic checks passed cleanly with exit code 0.",
+        is_final_check=True,
+    )
+    assert len(mock.chat_calls) == 1
+    assert mock.chat_calls[0]["role"] == "pie_auditor_terminal"
+    assert mock.chat_calls[0]["spec"].family == "openai"
+    assert verdict.approved is False
+    assert verdict.blocking_defects == ["Edge case 6/37 failed: empty input not handled"]
+
+
+def test_v4_trifamily_profile_and_harbor_env_overrides(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """trifamily_v4 profile and Harbor env overrides must configure v4 settings cleanly."""
+    from qt_fusion.config import auto_select_config
+    from qt_fusion.harbor_agent import QTFusionHarborAgent
+
+    cfg_v4 = auto_select_config("trifamily_v4")
+    assert cfg_v4.profile_name.startswith("qt-fusion-v4-")
+    assert cfg_v4.executor.thinking_level == "high"
+    assert cfg_v4.executor.max_output_tokens == 32768
+    assert cfg_v4.auditor.reasoning_effort == "high"
+    assert cfg_v4.thresholds.always_cross_family_final_audit is True
+    assert cfg_v4.thresholds.pie_repair_bonus_turns == 8
+
+    monkeypatch.setenv("QT_FUSION_PROFILE", "trifamily_v4")
+    monkeypatch.setenv("QT_FUSION_EXECUTOR_THINKING", "xhigh")
+    monkeypatch.setenv("QT_FUSION_MAX_TURNS", "72")
+    monkeypatch.setenv("QT_FUSION_PIE_REPAIR_BONUS_TURNS", "10")
+    monkeypatch.setenv("QT_FUSION_CROSS_FAMILY_FINAL_AUDIT", "true")
+
+    ha = QTFusionHarborAgent(logs_dir=tmp_path)
+    assert ha.version() == "4.0.0"
+    resolved = ha._resolve_config()
+    assert resolved.executor.thinking_level == "xhigh"
+    assert resolved.max_turns == 72
+    assert resolved.task_timeout_s == 1800
+    assert resolved.thresholds.pie_repair_bonus_turns == 10
+    assert resolved.thresholds.always_cross_family_final_audit is True
+
+
+def test_v4_cached_and_thought_token_cost_accounting() -> None:
+    """estimate_cost_usd must discount cached input tokens and UsageTracker must track cached + thought tokens."""
+    from qt_fusion.config import estimate_cost_usd
+
+    # gemini-4-neon: $1.25/M in, $6.00/M out; 800k cached -> 0.25x in rate
+    full_cost = estimate_cost_usd("gemini-4-neon", 1_000_000, 100_000, cached_tokens=0)
+    cached_cost = estimate_cost_usd("gemini-4-neon", 1_000_000, 100_000, cached_tokens=800_000)
+    assert cached_cost < full_cost
+    assert abs(full_cost - 1.85) < 1e-6
+    assert abs(cached_cost - (0.20 * 1.25 + 0.80 * 1.25 * 0.25 + 0.10 * 6.00)) < 1e-6
+
+    tracker = UsageTracker()
+    tracker.record("executor", "gemini-4-neon", "gemini", 10_000, 2_000, 1.2, cached_tokens=6_000, thought_tokens=1_500)
+    summary = tracker.summary()
+    assert summary["total_cached_tokens"] == 6_000
+    assert summary["total_thought_tokens"] == 1_500
+    assert summary["by_role"]["executor"]["cached_tokens"] == 6_000
+    assert summary["by_role"]["executor"]["thought_tokens"] == 1_500
+
+
+def test_v4_soft_test_failure_under_exit0_still_triggers_stuck_loop(tmp_path: Path) -> None:
+    """Masked test failures (e.g. `pytest | tail` returning exit=0) must still trigger stuck-loop guard."""
+    from qt_fusion.agent import _ToolExecutor
+    from qt_fusion.sandbox import BaseSandbox, ExecResult
+
+    class SoftFailSandbox(BaseSandbox):
+        def run(self, command: str, timeout_s: int = 120) -> ExecResult:
+            return ExecResult(command, 0, "FAILED test_a.py::test_x\n2 failed, 1 passed\n", "", 0.01)
+
+    ex = _ToolExecutor(SoftFailSandbox())
+    ex.execute(ToolCall("t1", "run_shell", {"command": "pytest test_a.py | tail -n 5"}))
+    ex.execute(ToolCall("t2", "run_shell", {"command": "pytest test_a.py | tail -n 5"}))
+    assert ex.verified_pass_count == 0
+    assert ex.is_stuck_loop(threshold=2) is True
+
+
+
 
 
 

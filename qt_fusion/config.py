@@ -26,7 +26,7 @@ class ModelSpec:
     provider: ProviderName
     model: str
     family: str  # e.g. "gemini", "openai", "anthropic" — enforced != across coder/verifier
-    thinking_level: Optional[str] = None  # Gemini Interactions: minimal/low/medium/high/max
+    thinking_level: Optional[str] = None  # Gemini Interactions: minimal/low/medium/high/xhigh
     reasoning_effort: Optional[str] = None  # OpenAI reasoning models: low/medium/high
     max_output_tokens: int = 8192
     temperature: float = 0.0
@@ -63,6 +63,21 @@ class PIEThresholds:
     empty_provider_cooldown_turns: int = 2
     # Hard cap on consecutive all-provider empty turns before terminating branch cleanly
     max_consecutive_empty_turns: int = 3
+    # v4: Guaranteed bonus turns granted on PIE rejection so defects caught near max_turns can be repaired
+    pie_repair_bonus_turns: int = 8
+    # v4: Consecutive turns without verified progress before a mid-trajectory Architect checkpoint
+    progress_stall_turns: int = 12
+    # v4: Minimum turns between mid-trajectory Architect rescue checkpoints
+    checkpoint_turn_interval: int = 16
+    # v4: Force independent cross-family auditor (e.g. GPT-6 Luna) on final check when decision_model shares executor family
+    always_cross_family_final_audit: bool = False
+    # v4: Epoch-stable history compaction controls (cache-friendly + bounded prompt size)
+    compaction_epoch_stride: int = 6
+    keep_recent_tools: int = 4
+    max_old_tool_chars: int = 700
+    max_old_write_file_chars: int = 400
+    max_old_shell_chars: int = 1200
+    max_history_chars: int = 85000
 
 
 # Approximate per-1M-token USD pricing estimates for budget telemetry (conservative upper bounds).
@@ -96,11 +111,19 @@ MODEL_PRICING_PER_1M: Dict[str, tuple[float, float]] = {
 }
 
 
-def estimate_cost_usd(model: str, input_tokens: int, output_tokens: int) -> float:
-    """Estimate USD cost for a single API call from token counts."""
+def estimate_cost_usd(
+    model: str,
+    input_tokens: int,
+    output_tokens: int,
+    cached_tokens: int = 0,
+) -> float:
+    """Estimate USD cost for a single API call from token counts (accounting for cached input tokens)."""
     key = model.removeprefix("models/")
     in_price, out_price = MODEL_PRICING_PER_1M.get(key, MODEL_PRICING_PER_1M.get(model, (2.0, 10.0)))
-    return (input_tokens * in_price + output_tokens * out_price) / 1_000_000.0
+    cached = max(0, min(int(cached_tokens or 0), int(input_tokens or 0)))
+    uncached = max(0, int(input_tokens or 0) - cached)
+    # Conservative 0.25x input rate for cached prefix hits across Gemini/OpenAI/Anthropic
+    return (uncached * in_price + cached * (in_price * 0.25) + output_tokens * out_price) / 1_000_000.0
 
 
 @dataclass
@@ -175,6 +198,68 @@ def make_trifamily_fusion() -> FusionConfig:
             reasoning_effort="medium",
             max_output_tokens=16384,
         ),
+    )
+
+
+def make_trifamily_v4() -> FusionConfig:
+    """Flagship 3-family QT-Fusion v4 for long-horizon coding benchmarks (Terminal-Bench 4.1 / AA v2.1).
+
+    Upgrades over v3:
+      - Gemini 4 Neon at native `high` thinking (overrideable to `xhigh`) with 32K output cap
+      - True cross-family final PIE audit (OpenAI GPT-6 Luna `high` always audits Gemini executor)
+      - Guaranteed PIE bonus repair turns + immediate Claude Opus 5.5 architect rescue
+      - Mid-trajectory progress-stall Architect checkpoints
+      - Epoch-stable full-payload history compaction (tool outputs + write_file/shell args)
+    """
+    return FusionConfig(
+        profile_name="qt-fusion-v4-trifamily-opus55-neon-sol-luna-pie",
+        architect=ModelSpec(
+            provider="anthropic",
+            model="claude-opus-5-5",
+            family="anthropic",
+            max_output_tokens=16384,
+        ),
+        executor=ModelSpec(
+            provider="gemini",
+            model="gemini-4-neon",
+            family="gemini",
+            thinking_level="high",
+            max_output_tokens=32768,
+        ),
+        auditor=ModelSpec(
+            provider="openai",
+            model="gpt-6-luna",
+            family="openai",
+            reasoning_effort="high",
+            max_output_tokens=8192,
+        ),
+        decision_model=ModelSpec(
+            provider="gemini",
+            model="models/gemini-decision-1",
+            family="gemini",
+            max_output_tokens=0,
+        ),
+        fallback_executor=ModelSpec(
+            provider="openai",
+            model="gpt-6.2-sol",
+            family="openai",
+            reasoning_effort="high",
+            max_output_tokens=16384,
+        ),
+        thresholds=PIEThresholds(
+            always_cross_family_final_audit=True,
+            pie_repair_bonus_turns=8,
+            progress_stall_turns=12,
+            checkpoint_turn_interval=16,
+            compaction_epoch_stride=6,
+            keep_recent_tools=4,
+            max_old_tool_chars=700,
+            max_old_write_file_chars=400,
+            max_old_shell_chars=1200,
+            max_history_chars=85000,
+        ),
+        max_turns=64,
+        task_timeout_s=1800,
     )
 
 
@@ -281,6 +366,8 @@ def make_openai_dual_tier_fusion(
 
 def auto_select_config(prefer_profile: Optional[str] = None) -> FusionConfig:
     """Select the strongest available FusionConfig from active environment credentials."""
+    if prefer_profile in ("trifamily_v4", "trifamily-v4", "v4", "trifamily_long"):
+        return make_trifamily_v4()
     if prefer_profile == "trifamily":
         return make_trifamily_fusion()
     if prefer_profile == "gemini-openai":

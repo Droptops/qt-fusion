@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qt-fusion"
-version = "3.0.0"
-description = "QT-Fusion v3: Asymmetric Three-Family Coding Agent with Cross-Family PIE Verification"
+version = "4.0.0"
+description = "QT-Fusion v4: Asymmetric Three-Family Coding Agent with True Cross-Family PIE Verification"
 readme = "README.md"
 license = { text = "Apache-2.0" }
 requires-python = ">=3.11"

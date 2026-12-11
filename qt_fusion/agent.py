@@ -13,6 +13,7 @@ Implements:
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -170,6 +171,10 @@ def _system_prompt_for_mode(mode: TaskMode, is_fusion: bool) -> str:
             "deterministic shell command before calling `submit_final`.\n"
             "- Check exact output formatting/line counts/parsers (no stray blank lines or extra whitespace) "
             "and test generalization beyond any single provided example (edge cases or unseen inputs) when applicable.\n"
+            "- ADVERSARIAL SELF-AUDIT: Before calling `submit_final`, re-read EVERY numbered/bulleted "
+            "requirement, formula, CLI flag, numeric bound, and constraint in the task prompt, and run "
+            "a deterministic self-test exercising boundary cases, determinism/reordering, and failure paths "
+            "(never submit after only a partial happy-path check).\n"
             "- CRITICAL: NEVER run destructive cleanup (`rm -rf`, deleting repo objects/refs, wiping "
             "outputs or service state) AFTER your final end-to-end verification without re-running "
             "a full end-to-end verification afterwards.\n"
@@ -213,6 +218,7 @@ class _ToolExecutor:
         self.evidence_log: List[str] = []
         self.recent_error_sigs: List[str] = []
         self.verified_pass_count: int = 0
+        self.write_count: int = 0
 
     def execute(self, tc: ToolCall) -> tuple[str, Optional[Dict[str, str]]]:
         """Returns `(tool_output_str, submission_dict_if_submit_final)`."""
@@ -227,12 +233,30 @@ class _ToolExecutor:
             timeout = int(args.get("timeout_s") or self.default_timeout_s)
             res = self.sandbox.run(cmd, timeout_s=min(max(timeout, 5), 300))
             out = res.combined
-            self._track_error(cmd, res.exit_code, res.stderr)
-            if res.exit_code == 0 and any(
-                k in cmd.lower() for k in ("pytest", "unittest", "python", "test", "verify", "check", "assert", "cargo test", "go test")
-            ):
-                lower_out = (res.stdout + res.stderr).lower()
-                if "traceback" not in lower_out and "failed" not in lower_out and "assertionerror" not in lower_out:
+            lower_cmd = cmd.lower()
+            lower_out = (res.stdout + res.stderr).lower()
+            is_test_cmd = any(
+                k in lower_cmd
+                for k in ("pytest", "unittest", "python", "test", "verify", "check", "assert", "cargo test", "go test", "bun test", "npm test")
+            )
+            soft_test_fail = bool(
+                is_test_cmd
+                and (
+                    "traceback (most recent call last)" in lower_out
+                    or "assertionerror" in lower_out
+                    or re.search(r"\b[1-9]\d*\s+failed\b", lower_out)
+                )
+            )
+            if res.exit_code != 0:
+                self._track_error(cmd, res.exit_code, res.stderr or res.stdout)
+            elif soft_test_fail:
+                # Catch masked failures (e.g., `pytest ... | tail` or `|| true`) for loop detection
+                self._track_error(cmd, 1, lower_out[-160:])
+            else:
+                self._track_error(cmd, 0, "")
+                if any(tok in cmd for tok in (">", "tee ", "sed -i", "patch ", "git apply", "mv ", "cp ", "mkdir ")):
+                    self.write_count += 1
+                if is_test_cmd and "traceback" not in lower_out and "failed" not in lower_out and "assertionerror" not in lower_out:
                     self.verified_pass_count += 1
             self.evidence_log.append(f"$ {cmd}\n{out[:3000]}")
             return out, None
@@ -254,6 +278,8 @@ class _ToolExecutor:
             res = self.sandbox.write_file(path, content)
             out = res.combined
             self._track_error(f"write_file:{path}", res.exit_code, res.stderr)
+            if res.exit_code == 0:
+                self.write_count += 1
             return out, None
 
         if tc.name == "search_symbols":
@@ -326,34 +352,173 @@ def _assistant_msg_dict(resp: LLMResponse) -> Dict[str, Any]:
     return msg
 
 
+def _compact_tool_call_entry(
+    tc: Dict[str, Any],
+    *,
+    max_write_chars: int,
+    max_shell_chars: int,
+) -> Dict[str, Any]:
+    """Compact oversized write_file / run_shell arguments in older assistant turns without mutating originals."""
+    fn = tc.get("function")
+    if not isinstance(fn, dict):
+        return tc
+    name = str(fn.get("name", ""))
+    raw_args = fn.get("arguments", "")
+    if name not in ("write_file", "run_shell"):
+        return tc
+    try:
+        parsed = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args or {})
+    except Exception:
+        return tc
+    if not isinstance(parsed, dict):
+        return tc
+
+    changed = False
+    if name == "write_file":
+        content = str(parsed.get("content", ""))
+        if len(content) > max_write_chars:
+            keep = max(80, min(200, max_write_chars // 2))
+            path = str(parsed.get("path", ""))
+            parsed["content"] = (
+                f"{content[:keep]}\n... [compacted wrote {len(content)} chars to {path}; "
+                "use read_file if needed] ..."
+            )
+            changed = True
+    elif name == "run_shell":
+        cmd = str(parsed.get("command", ""))
+        if len(cmd) > max_shell_chars:
+            head = max(120, min(500, max_shell_chars // 2))
+            tail = max(80, min(250, max_shell_chars // 4))
+            omitted = max(0, len(cmd) - head - tail)
+            parsed["command"] = (
+                f"{cmd[:head]}\n... [compacted {omitted} chars of earlier shell command] ...\n{cmd[-tail:]}"
+            )
+            changed = True
+
+    if not changed:
+        return tc
+    new_fn = dict(fn)
+    new_fn["arguments"] = json.dumps(parsed) if isinstance(raw_args, str) else parsed
+    new_tc = dict(tc)
+    new_tc["function"] = new_fn
+    return new_tc
+
+
+def _message_char_size(m: Dict[str, Any]) -> int:
+    total = len(str(m.get("content", "")))
+    for tc in m.get("tool_calls", []) or []:
+        if isinstance(tc, dict):
+            fn = tc.get("function")
+            if isinstance(fn, dict):
+                total += len(str(fn.get("arguments", "")))
+    return total
+
+
 def _compact_messages_for_llm(
     messages: List[Dict[str, Any]],
     *,
     keep_recent_tools: int = 6,
     max_old_tool_chars: int = 900,
+    max_old_write_file_chars: int = 400,
+    max_old_shell_chars: int = 1200,
+    max_old_assistant_chars: int = 1500,
+    epoch_stride: int = 1,
+    max_history_chars: int = 0,
 ) -> List[Dict[str, Any]]:
-    """Return a token-bounded view of message history preventing O(N^2) prompt bloat.
+    """Return a cache-friendly, token-bounded view of message history preventing O(N^2) prompt bloat.
 
-    Preserves message order, tool_call IDs, Gemini thought signatures, and the most recent
-    `keep_recent_tools` verbatim tool outputs while compacting older verbose tool outputs.
+    Preserves message order, message 0 (task + architect plan), tool_call IDs, Gemini thought
+    signatures, and the most recent `keep_recent_tools` verbatim turns while compacting older
+    verbose tool outputs, large `write_file` payloads, large `run_shell` heredocs, and long
+    assistant prose. When `epoch_stride > 1`, compaction boundaries advance only every
+    `epoch_stride` tool calls so the prompt prefix stays byte-identical between epochs for
+    maximum implicit KV-cache reuse across Gemini, OpenAI, and Anthropic.
     """
     tool_indices = [i for i, m in enumerate(messages) if m.get("role") == "tool"]
-    keep_set = set(tool_indices[-keep_recent_tools:]) if keep_recent_tools > 0 else set()
-    compacted: List[Dict[str, Any]] = []
-    for i, m in enumerate(messages):
-        if m.get("role") == "tool" and i not in keep_set:
-            content = str(m.get("content", ""))
-            if len(content) > max_old_tool_chars:
-                head = content[:600]
-                tail = content[-250:]
-                omitted = len(content) - 850
-                cm = dict(m)
-                cm["content"] = (
-                    f"{head}\n... [compacted {omitted} chars of earlier tool output; re-read if needed] ...\n{tail}"
+    n_tools = len(tool_indices)
+    if n_tools <= keep_recent_tools or keep_recent_tools < 0:
+        compact_tool_count = 0
+    else:
+        raw_compact = n_tools - keep_recent_tools
+        compact_tool_count = (raw_compact // epoch_stride) * epoch_stride if epoch_stride > 1 else raw_compact
+
+    if compact_tool_count > 0:
+        compact_tool_set = set(tool_indices[:compact_tool_count])
+        last_compacted_tool_idx = tool_indices[compact_tool_count - 1]
+    else:
+        compact_tool_set = set()
+        last_compacted_tool_idx = -1
+
+    def _run_pass(
+        tool_limit: int,
+        write_limit: int,
+        shell_limit: int,
+        asst_limit: int,
+    ) -> List[Dict[str, Any]]:
+        out: List[Dict[str, Any]] = []
+        for i, m in enumerate(messages):
+            role = m.get("role")
+            if role == "tool" and i in compact_tool_set:
+                content = str(m.get("content", ""))
+                if len(content) > tool_limit:
+                    head_n = max(120, int(tool_limit * 0.65))
+                    tail_n = max(80, tool_limit - head_n - 50)
+                    omitted = max(0, len(content) - head_n - tail_n)
+                    cm = dict(m)
+                    cm["content"] = (
+                        f"{content[:head_n]}\n... [compacted {omitted} chars of earlier tool output; "
+                        f"re-read if needed] ...\n{content[-tail_n:]}"
+                    )
+                    out.append(cm)
+                    continue
+            elif role == "assistant" and i < last_compacted_tool_idx:
+                content = str(m.get("content", ""))
+                tcs = m.get("tool_calls")
+                new_content = content
+                if len(content) > asst_limit:
+                    head_n = max(200, int(asst_limit * 0.6))
+                    tail_n = max(100, int(asst_limit * 0.25))
+                    omitted = max(0, len(content) - head_n - tail_n)
+                    new_content = (
+                        f"{content[:head_n]}\n... [compacted {omitted} chars of earlier assistant note] ...\n"
+                        f"{content[-tail_n:]}"
+                    )
+                new_tcs = (
+                    [
+                        _compact_tool_call_entry(
+                            tc, max_write_chars=write_limit, max_shell_chars=shell_limit
+                        )
+                        if isinstance(tc, dict)
+                        else tc
+                        for tc in tcs
+                    ]
+                    if tcs
+                    else tcs
                 )
-                compacted.append(cm)
-                continue
-        compacted.append(m)
+                if new_content != content or new_tcs != tcs:
+                    cm = dict(m)
+                    cm["content"] = new_content
+                    if tcs is not None:
+                        cm["tool_calls"] = new_tcs
+                    out.append(cm)
+                    continue
+            out.append(m)
+        return out
+
+    compacted = _run_pass(
+        max_old_tool_chars,
+        max_old_write_file_chars,
+        max_old_shell_chars,
+        max_old_assistant_chars,
+    )
+    if max_history_chars > 0 and compact_tool_set:
+        if sum(_message_char_size(m) for m in compacted) > max_history_chars:
+            compacted = _run_pass(
+                min(max_old_tool_chars, 320),
+                min(max_old_write_file_chars, 160),
+                min(max_old_shell_chars, 360),
+                min(max_old_assistant_chars, 400),
+            )
     return compacted
 
 
@@ -713,8 +878,23 @@ class QTFusionAgent:
             provider_cooldown_until: Dict[str, int] = {}
             soft_time_warned = False
             final_time_warned = False
+            effective_turn_limit = turns_for_branch
+            max_branch_turns = (
+                turns_for_branch
+                + self.config.thresholds.max_audit_revisions
+                * max(0, self.config.thresholds.pie_repair_bonus_turns)
+            )
+            local_turn = 0
+            budget_warned_3 = False
+            budget_warned_1 = False
+            last_checkpoint_turn = 0
+            last_known_writes = 0
+            last_known_passes = 0
+            turns_since_write = 0
+            turns_since_pass = 0
 
-            for local_turn in range(1, turns_for_branch + 1):
+            while local_turn < effective_turn_limit:
+                local_turn += 1
                 if cancel_event is not None and cancel_event.is_set():
                     break
 
@@ -748,8 +928,9 @@ class QTFusionAgent:
                             }
                         )
 
-                turns_left = turns_for_branch - local_turn + 1
-                if turns_for_branch >= 6 and turns_left == 3:
+                turns_left = effective_turn_limit - local_turn + 1
+                if effective_turn_limit >= 6 and turns_left == 3 and not budget_warned_3:
+                    budget_warned_3 = True
                     messages.append(
                         {
                             "role": "user",
@@ -759,7 +940,8 @@ class QTFusionAgent:
                             ),
                         }
                     )
-                elif turns_for_branch >= 3 and turns_left == 1:
+                elif effective_turn_limit >= 3 and turns_left == 1 and not budget_warned_1:
+                    budget_warned_1 = True
                     messages.append(
                         {
                             "role": "user",
@@ -770,7 +952,7 @@ class QTFusionAgent:
                         }
                     )
 
-                # Sustained escalation from fast Executor to Architect when stuck in a repeated error loop
+                # Sustained escalation from fast Executor to Architect on repeated error loops OR progress stalls
                 stuck = executor.is_stuck_loop(self.config.thresholds.stuck_loop_threshold)
                 if stuck:
                     escalated_turns_remaining = max(
@@ -787,6 +969,33 @@ class QTFusionAgent:
                         }
                     )
                     executor.recent_error_sigs.clear()
+                elif (
+                    self.config.thresholds.progress_stall_turns > 0
+                    and escalated_turns_remaining == 0
+                    and local_turn > self.config.thresholds.progress_stall_turns
+                    and (local_turn - last_checkpoint_turn) >= self.config.thresholds.checkpoint_turn_interval
+                    and (
+                        turns_since_pass >= self.config.thresholds.progress_stall_turns
+                        or turns_since_write >= self.config.thresholds.progress_stall_turns
+                    )
+                ):
+                    last_checkpoint_turn = local_turn
+                    turns_since_pass = 0
+                    turns_since_write = 0
+                    escalated_turns_remaining = max(
+                        escalated_turns_remaining, self.config.thresholds.escalation_turns
+                    )
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                f"[QT-FUSION ARCHITECT CHECKPOINT (turn {local_turn})]: Extended turns "
+                                "elapsed without recent verified progress. Step back, audit your current "
+                                "approach against EVERY explicit task requirement, identify the root "
+                                "bottleneck or missed edge case, and execute a decisive fix + verification."
+                            ),
+                        }
+                    )
 
                 if escalated_turns_remaining > 0:
                     escalated_turns_remaining -= 1
@@ -804,7 +1013,15 @@ class QTFusionAgent:
                 total_executor_turns_used += 1
                 resp = self._chat_with_failover(
                     active_spec,
-                    _compact_messages_for_llm(messages),
+                    _compact_messages_for_llm(
+                        messages,
+                        keep_recent_tools=self.config.thresholds.keep_recent_tools,
+                        max_old_tool_chars=self.config.thresholds.max_old_tool_chars,
+                        max_old_write_file_chars=self.config.thresholds.max_old_write_file_chars,
+                        max_old_shell_chars=self.config.thresholds.max_old_shell_chars,
+                        epoch_stride=self.config.thresholds.compaction_epoch_stride,
+                        max_history_chars=self.config.thresholds.max_history_chars,
+                    ),
                     system=system,
                     tools=AGENT_TOOLS,
                     role=active_role,
@@ -874,6 +1091,16 @@ class QTFusionAgent:
 
                 if cancel_event is not None and cancel_event.is_set():
                     break
+                if executor.write_count > last_known_writes:
+                    last_known_writes = executor.write_count
+                    turns_since_write = 0
+                else:
+                    turns_since_write += 1
+                if executor.verified_pass_count > last_known_passes:
+                    last_known_passes = executor.verified_pass_count
+                    turns_since_pass = 0
+                else:
+                    turns_since_pass += 1
                 if submission is None:
                     continue
 
@@ -932,23 +1159,35 @@ class QTFusionAgent:
 
                 pie_interventions += 1
 
-                # Handle mode-specific PIE intervention!
-                if mode == TaskMode.REPO_QNA and qna_digs_used < self.config.thresholds.max_qna_dig_rounds and local_turn < turns_for_branch:
-                    qna_digs_used += 1
-                    messages.append(
-                        {
-                            "role": "user",
-                            "content": (
-                                f"[QT-FUSION PIE ABSTAIN-AND-DIG] (p={verdict.calibrated_prob:.2f}, "
-                                f"rubric={verdict.rubric_score:.2f}):\n"
-                                f"Gaps / ungrounded claims: {verdict.blocking_defects}\n"
-                                f"Target dig query: {verdict.suggested_next_step}\n"
-                                "Inspect the exact files/symbols above via `search_symbols` / `read_file` "
-                                "and resubmit a 100% grounded answer with exact `file:line` citations."
-                            ),
-                        }
-                    )
-                    continue
+                # Handle mode-specific PIE intervention (with guaranteed bonus repair turns in v4)!
+                has_time_headroom = (
+                    self.config.task_timeout_s <= 0
+                    or (time.perf_counter() - t0) < 0.92 * self.config.task_timeout_s
+                )
+                if mode == TaskMode.REPO_QNA and qna_digs_used < self.config.thresholds.max_qna_dig_rounds and has_time_headroom:
+                    if local_turn >= effective_turn_limit and self.config.thresholds.pie_repair_bonus_turns > 0:
+                        effective_turn_limit = min(
+                            max_branch_turns,
+                            local_turn + min(4, self.config.thresholds.pie_repair_bonus_turns),
+                        )
+                        budget_warned_3 = False
+                        budget_warned_1 = False
+                    if local_turn < effective_turn_limit:
+                        qna_digs_used += 1
+                        messages.append(
+                            {
+                                "role": "user",
+                                "content": (
+                                    f"[QT-FUSION PIE ABSTAIN-AND-DIG] (p={verdict.calibrated_prob:.2f}, "
+                                    f"rubric={verdict.rubric_score:.2f}):\n"
+                                    f"Gaps / ungrounded claims: {verdict.blocking_defects}\n"
+                                    f"Target dig query: {verdict.suggested_next_step}\n"
+                                    "Inspect the exact files/symbols above via `search_symbols` / `read_file` "
+                                    "and resubmit a 100% grounded answer with exact `file:line` citations."
+                                ),
+                            }
+                        )
+                        continue
 
                 if verdict.action == "branch" and branch_idx < max_branches and (self.config.max_turns - total_executor_turns_used) >= 4:
                     prior_failure_feedback = (
@@ -958,26 +1197,37 @@ class QTFusionAgent:
                     )
                     break
 
-                if audit_revisions_used < self.config.thresholds.max_audit_revisions and local_turn < turns_for_branch:
-                    audit_revisions_used += 1
-                    # Escalate PIE-directed revision turns to the stronger Architect model
-                    escalated_turns_remaining = max(
-                        escalated_turns_remaining, self.config.thresholds.escalation_turns
-                    )
-                    messages.append(
-                        {
-                            "role": "user",
-                            "content": (
-                                f"[QT-FUSION PIE AUDIT FEEDBACK] (action={verdict.action}, "
-                                f"p={verdict.calibrated_prob:.2f}, rubric={verdict.rubric_score:.2f}):\n"
-                                f"Blocking defects: {verdict.blocking_defects}\n"
-                                f"Non-blocking notes: {verdict.non_blocking_notes}\n"
-                                f"Required next step: {verdict.suggested_next_step}\n"
-                                "Fix these issues, re-run verification commands, and call `submit_final` again."
-                            ),
-                        }
-                    )
-                    continue
+                if audit_revisions_used < self.config.thresholds.max_audit_revisions and has_time_headroom:
+                    if (
+                        self.config.thresholds.pie_repair_bonus_turns > 0
+                        and (effective_turn_limit - local_turn) < self.config.thresholds.pie_repair_bonus_turns
+                    ):
+                        effective_turn_limit = min(
+                            max_branch_turns,
+                            local_turn + self.config.thresholds.pie_repair_bonus_turns,
+                        )
+                        budget_warned_3 = False
+                        budget_warned_1 = False
+                    if local_turn < effective_turn_limit:
+                        audit_revisions_used += 1
+                        # Escalate PIE-directed revision turns to the stronger Architect model
+                        escalated_turns_remaining = max(
+                            escalated_turns_remaining, self.config.thresholds.escalation_turns
+                        )
+                        messages.append(
+                            {
+                                "role": "user",
+                                "content": (
+                                    f"[QT-FUSION PIE AUDIT FEEDBACK] (action={verdict.action}, "
+                                    f"p={verdict.calibrated_prob:.2f}, rubric={verdict.rubric_score:.2f}):\n"
+                                    f"Blocking defects: {verdict.blocking_defects}\n"
+                                    f"Non-blocking notes: {verdict.non_blocking_notes}\n"
+                                    f"Required next step: {verdict.suggested_next_step}\n"
+                                    "Fix these issues, re-run verification commands, and call `submit_final` again."
+                                ),
+                            }
+                        )
+                        continue
 
                 # Exhausted revisions on this branch -> record candidate & move to next branch if allowed
                 prior_failure_feedback = (

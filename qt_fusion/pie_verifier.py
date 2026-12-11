@@ -364,8 +364,19 @@ class CrossFamilyPIEVerifier:
             except Exception:
                 decision_scores = {}
 
+        same_family_decision = (
+            self.config.decision_model is not None
+            and self.config.executor.family == self.config.decision_model.family
+            and self.config.auditor.family != self.config.executor.family
+        )
+        force_cross_family = (
+            is_final_check
+            and self.thresholds.always_cross_family_final_audit
+            and same_family_decision
+        )
         needs_critique = (
             not decision_scores
+            or force_cross_family
             or (decision_scores.get("all_requirements_verified") and (decision_scores["all_requirements_verified"].noul or 0.0) < self.thresholds.tau_high)
             or (decision_scores.get("trajectory_healthy") and decision_scores["trajectory_healthy"].choice != "accept")
             or (decision_scores.get("completion_score") and ((decision_scores["completion_score"].score or 0.0) / 4.0) < self.thresholds.rubric_accept_threshold)
@@ -374,15 +385,19 @@ class CrossFamilyPIEVerifier:
         auditor_json: Dict[str, Any] = {}
         if needs_critique:
             prompt = (
-                "You are a strict Terminal-Bench verifier auditing whether a Linux CLI agent has "
-                "genuinely fulfilled EVERY explicit requirement in the instruction.\n"
+                "You are a strict independent cross-family Terminal-Bench verifier auditing whether a "
+                "Linux CLI agent has genuinely fulfilled EVERY explicit requirement in the instruction.\n"
                 "Do NOT trust agent claims — ONLY trust concrete command outputs shown below.\n"
-                "Check exact output file paths, schemas, line counts/parsers (no stray blank lines), "
-                "exit codes, and whether verification tested real end-to-end behavior (not just a trivial smoke check).\n"
-                "Also flag if any destructive cleanup (`rm -rf`, deleting repo objects/refs, wiping files) "
+                "Audit checklist:\n"
+                "1. Exact output file paths, schemas, CLI flags, formulas, numeric bounds, and exit codes.\n"
+                "2. Exact formatting/line counts/parsers (no stray blank lines or truncated outputs).\n"
+                "3. Whether verification tested real end-to-end behavior AND key boundary/edge cases "
+                "specified in the task (not just a trivial partial smoke check).\n"
+                "4. Whether any destructive cleanup (`rm -rf`, deleting repo objects/refs, wiping files) "
                 "ran AFTER the last end-to-end verification without re-verifying.\n"
-                "CALIBRATION RULE: Put items in `missing_or_failed` ONLY if an explicit requirement is "
-                "unmet, failed, or completely unverified in the command outputs (NOT for stylistic wishes).\n"
+                "CALIBRATION RULE: Put items in `missing_or_failed` ONLY if an explicit requirement in "
+                "the instruction is unmet, contradicted, failed, or completely unverified in the command "
+                "outputs (NEVER for stylistic wishes or unrequested enhancements).\n"
                 "Return ONLY valid JSON:\n"
                 '  "all_requirements_prob": float [0.0, 1.0],\n'
                 '  "completion_score_0_to_4": float [0.0, 4.0],\n'

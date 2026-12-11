@@ -38,6 +38,8 @@ class LLMResponse:
     reasoning: str = ""
     input_tokens: int = 0
     output_tokens: int = 0
+    cached_tokens: int = 0
+    thought_tokens: int = 0
     cost_usd: float = 0.0
     latency_s: float = 0.0
     model: str = ""
@@ -74,8 +76,11 @@ class UsageTracker:
         input_tokens: int,
         output_tokens: int,
         latency_s: float,
+        *,
+        cached_tokens: int = 0,
+        thought_tokens: int = 0,
     ) -> float:
-        cost = estimate_cost_usd(model, input_tokens, output_tokens)
+        cost = estimate_cost_usd(model, input_tokens, output_tokens, cached_tokens=cached_tokens)
         self.calls.append(
             {
                 "role": role,
@@ -83,6 +88,8 @@ class UsageTracker:
                 "provider": provider,
                 "input_tokens": input_tokens,
                 "output_tokens": output_tokens,
+                "cached_tokens": cached_tokens,
+                "thought_tokens": thought_tokens,
                 "cost_usd": cost,
                 "latency_s": round(latency_s, 3),
             }
@@ -92,21 +99,34 @@ class UsageTracker:
     def summary(self) -> Dict[str, Any]:
         total_in = sum(c["input_tokens"] for c in self.calls)
         total_out = sum(c["output_tokens"] for c in self.calls)
+        total_cached = sum(c.get("cached_tokens", 0) for c in self.calls)
+        total_thought = sum(c.get("thought_tokens", 0) for c in self.calls)
         total_cost = sum(c["cost_usd"] for c in self.calls)
         by_role: Dict[str, Dict[str, Any]] = {}
         for c in self.calls:
             r = by_role.setdefault(
                 c["role"],
-                {"calls": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0},
+                {
+                    "calls": 0,
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "cached_tokens": 0,
+                    "thought_tokens": 0,
+                    "cost_usd": 0.0,
+                },
             )
             r["calls"] += 1
             r["input_tokens"] += c["input_tokens"]
             r["output_tokens"] += c["output_tokens"]
+            r["cached_tokens"] += c.get("cached_tokens", 0)
+            r["thought_tokens"] += c.get("thought_tokens", 0)
             r["cost_usd"] = round(r["cost_usd"] + c["cost_usd"], 6)
         return {
             "total_calls": len(self.calls),
             "total_input_tokens": total_in,
             "total_output_tokens": total_out,
+            "total_cached_tokens": total_cached,
+            "total_thought_tokens": total_thought,
             "total_cost_usd": round(total_cost, 6),
             "by_role": by_role,
         }
@@ -360,8 +380,21 @@ class UnifiedLLMClient:
 
         usage = _extract_attr(interaction, "usage", default=None)
         in_tok = int(_extract_attr(usage, "total_input_tokens", "input_tokens", default=0) or 0)
-        out_tok = int(_extract_attr(usage, "total_output_tokens", "output_tokens", default=0) or 0)
-        cost = self.tracker.record(role, spec.model, "gemini", in_tok, out_tok, latency)
+        cached_tok = int(_extract_attr(usage, "total_cached_tokens", "cached_tokens", default=0) or 0)
+        vis_out_tok = int(_extract_attr(usage, "total_output_tokens", "output_tokens", default=0) or 0)
+        thought_tok = int(_extract_attr(usage, "total_thought_tokens", "thought_tokens", default=0) or 0)
+        # Gemini bills thought tokens at the output token rate (matching OpenAI reasoning token accounting)
+        out_tok = vis_out_tok + thought_tok
+        cost = self.tracker.record(
+            role,
+            spec.model,
+            "gemini",
+            in_tok,
+            out_tok,
+            latency,
+            cached_tokens=cached_tok,
+            thought_tokens=thought_tok,
+        )
 
         resp = LLMResponse(
             text="\n".join(text_parts).strip(),
@@ -369,6 +402,8 @@ class UnifiedLLMClient:
             reasoning="\n".join(thought_parts).strip(),
             input_tokens=in_tok,
             output_tokens=out_tok,
+            cached_tokens=cached_tok,
+            thought_tokens=thought_tok,
             cost_usd=cost,
             latency_s=latency,
             model=spec.model,
@@ -554,7 +589,11 @@ class UnifiedLLMClient:
         usage = _extract_attr(resp, "usage", default=None)
         in_tok = int(_extract_attr(usage, "input_tokens", "prompt_tokens", default=0) or 0)
         out_tok = int(_extract_attr(usage, "output_tokens", "completion_tokens", default=0) or 0)
-        cost = self.tracker.record(role, spec.model, spec.provider, in_tok, out_tok, latency)
+        in_details = _extract_attr(usage, "input_tokens_details", "prompt_tokens_details", default=None)
+        cached_tok = int(_extract_attr(in_details, "cached_tokens", default=0) or 0)
+        cost = self.tracker.record(
+            role, spec.model, spec.provider, in_tok, out_tok, latency, cached_tokens=cached_tok
+        )
 
         return LLMResponse(
             text="\n".join(text_parts).strip(),
@@ -562,6 +601,7 @@ class UnifiedLLMClient:
             reasoning="\n".join(reasoning_parts).strip(),
             input_tokens=in_tok,
             output_tokens=out_tok,
+            cached_tokens=cached_tok,
             cost_usd=cost,
             latency_s=latency,
             model=spec.model,
@@ -687,7 +727,11 @@ class UnifiedLLMClient:
         usage = resp.usage
         in_tok = int(getattr(usage, "prompt_tokens", 0) or 0)
         out_tok = int(getattr(usage, "completion_tokens", 0) or 0)
-        cost = self.tracker.record(role, spec.model, spec.provider, in_tok, out_tok, latency)
+        prompt_details = _extract_attr(usage, "prompt_tokens_details", default=None)
+        cached_tok = int(_extract_attr(prompt_details, "cached_tokens", default=0) or 0)
+        cost = self.tracker.record(
+            role, spec.model, spec.provider, in_tok, out_tok, latency, cached_tokens=cached_tok
+        )
 
         return LLMResponse(
             text=text,
@@ -695,6 +739,7 @@ class UnifiedLLMClient:
             reasoning=reasoning,
             input_tokens=in_tok,
             output_tokens=out_tok,
+            cached_tokens=cached_tok,
             cost_usd=cost,
             latency_s=latency,
             model=spec.model,
@@ -800,13 +845,17 @@ class UnifiedLLMClient:
                 )
         in_tok = int(getattr(resp.usage, "input_tokens", 0) or 0)
         out_tok = int(getattr(resp.usage, "output_tokens", 0) or 0)
-        cost = self.tracker.record(role, spec.model, "anthropic", in_tok, out_tok, latency)
+        cached_tok = int(getattr(resp.usage, "cache_read_input_tokens", 0) or 0)
+        cost = self.tracker.record(
+            role, spec.model, "anthropic", in_tok, out_tok, latency, cached_tokens=cached_tok
+        )
 
         return LLMResponse(
             text="\n".join(text_parts).strip(),
             tool_calls=tool_calls,
             input_tokens=in_tok,
             output_tokens=out_tok,
+            cached_tokens=cached_tok,
             cost_usd=cost,
             latency_s=latency,
             model=spec.model,
