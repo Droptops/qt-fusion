@@ -1,16 +1,17 @@
-# Official Terminal-Bench 2.1 (89/89 Native ARM64) Benchmark Report — Spark-FE Stability Fix, QT-Fusion v2 & Strict Single-Pass QT-Fusion v3 (`pass@1`)
+# Self-Run Report on Official Terminal-Bench 2.1 Dataset (89/89 Native ARM64): Spark-FE Stability Fix, QT-Fusion v2 & Single-Run QT-Fusion v3 (`pass@1`)
 
 > [!IMPORTANT]
-> **Publication-Grade Headline Results (Official Pinned Terminal-Bench 2.1, 89/89 Native ARM64 on `Spark-FE`):**
-> - **QT-Fusion v3 - Strict Single Run Full 89 (`pass@1`, 1 attempt/task, zero retries):** **`78 / 89` (`87.64%`, 95% Wilson CI `79.2% to 93.0%`)**, **`0` timeouts** (down from 2 in v2), `1` provider `cyber_policy` refusal (`vulnerable-secret`), **`78 / 87` (`89.66%`, 95% Wilson CI `81.5% to 94.5%`)** on non-cyber-blocked tasks, **\$31.28** total (**\$0.3515**/task mean, **\$0.2422**/task median).
-> - **QT-Fusion v2 - Prior Single Run Full 89 (`pass@1`, 1 attempt/task):** **`76 / 89` (`85.39%`, 95% Wilson CI `76.6% to 91.3%`)**, `2` timeouts, **\$30.06** recorded spend (note: batch 2 initially hit 15 consecutive API credit-limit errors and was re-run cleanly after credit refill; the 4 v2-to-v3 task flips occurred between completed attempts).
-> - **Two-Run `pass@2` Union (`v2` ∪ `v3_clean`):** **`82 / 89` (`92.13%`)** (and **`83 / 89` = `93.26%`** including `vulnerable-secret`'s v3 pass when OpenAI's `cyber_policy` filter did not trigger).
-> - **Cross-Family PIE Verifier (Cumulative across 190 verdicts, 201 trials):** **`6 / 6` (`100.0%`) rejection precision**, **`0` false rejections**, total PIE spend **\$0.3378** (`0.48%` of campaign spend; **\$0.0947** = `0.30%` on the clean v3 pass).
-> - **Spark-FE Stability:** **`18h 41m+`** continuous uptime across ~19 hourly OTA cycles, 83 native ARM64 builds, and **201 official Harbor trials** with **zero crashes**.
+> **Self-Run Headline Results on Pinned Official Terminal-Bench 2.1 Dataset (89/89 Native ARM64 on `Spark-FE`):**
+> - **QT-Fusion v3 - Strict Single Run Full 89 (`pass@1`, 1 attempt/task, zero retries):** **`78 / 89` (`87.64%`, 95% Wilson CI `79.2% to 93.0%`)**, **`0` timeouts** (down from 2 in v2), `1` provider `cyber_policy` refusal (`vulnerable-secret`), **`78 / 87` (`89.66%`, 95% Wilson CI `81.5% to 94.5%`)** on non-cyber-blocked tasks, **\$31.28** total (**\$0.3515**/task mean, **\$0.2422**/task median). Note: `v3` was tuned after inspecting `v2` failures from this same 89-task set (in-sample iteration, not a held-out split).
+> - **QT-Fusion v2 - Prior Single Run Full 89 (`pass@1`, 1 attempt/task):** **`76 / 89` (`85.39%`, 95% Wilson CI `76.6% to 91.3%`)**, `2` timeouts, **\$30.06** recorded spend (note: batch 2 initially hit 15 consecutive API credit-limit errors and was re-run cleanly after credit refill; between completed attempts, 6 tasks flipped to pass and 4 flipped to fail).
+> - **Two-Run `pass@2` Union (`v2` U `v3_clean`):** **`82 / 89` (`92.13%`)** (and **`83 / 89` = `93.26%`** including `vulnerable-secret`'s v3 pass when OpenAI's `cyber_policy` filter did not trigger).
+> - **Cross-Family PIE Verifier (Precision & Recall across 190 verdicts, 201 trials):** **`6 / 6` (`100.0%`) rejection precision**, **`0` false rejections**, total PIE spend **\$0.3378** (`0.48%` of campaign spend; **\$0.0947** = `0.30%` on clean v3). Rejection recall on audited failures was **`4 / 10` (`40.0%`)** on v2 (incl. `polyglot-c-py` catch-then-pass) and **`1 / 8` (`12.5%`)** on clean v3 (unsubmitted timeouts/refusals excluded).
+> - **Open Controls:** Full-89 or fixed-seed 30-task `gemini-4-neon`-only and `claude-opus-5-5`-only single-model controls on this harness have not yet been run (only a 6-task `gemini-4-neon` Baseline ReAct control is included below).
+> - **Spark-FE Stability:** **`18h 41m+`** continuous uptime across ~19 hourly OTA cycles, 83 native ARM64 builds, and **201 Harbor self-run trials** with **zero crashes**.
 
 ---
 
-## 1. Objective A — Spark-FE Stability Fix (Verified Over 18.7+ Hours & 201 Trials)
+## 1. Objective A - Spark-FE Stability Fix (Verified Over 18.7+ Hours & 201 Trials)
 
 - **Exact culprit:** `dgx-dashboard-admin.service` hourly `refreshUpdatesCache` -> `/usr/bin/nvidia-spark-ota-check` -> `/opt/nvidia/spark-ota-check/check_firmware.py:188` (`mstflint -d <pci> q`), plus secondary caller `nvidia-dgx-telemetry.service`. Out-of-tree `/lib/modules/7.0.0-1027-nvidia/kernel/mstflint/mstflint_access.ko.zst` dereferences `NULL+0x18` inside `_vendor_specific_sem` -> `pci_bus_read_config_dword` under SecureBoot (`lockdown=[integrity]`), triggering a CPU#10 soft lockup and `sbsa_gwdt` watchdog reboot.
 - **Reversible mitigation:** `/etc/modprobe.d/blacklist-mstflint-access.conf` (`blacklist`/`install /bin/true` for `mstflint_access` & `mstflint-access`) + `sudo modprobe -r mstflint_access`. Reversible in one command: `sudo rm -f /etc/modprobe.d/blacklist-mstflint-access.conf && sudo modprobe mstflint_access`.
@@ -78,21 +79,23 @@ Configuration: `qt-fusion-harbor:0.20.0`, `QTFusionHarborAgent` `v3.0.0`, `QT_FU
 | 5 | `b03` | `make-mips-interpreter` | FAIL | 33 | 463.9s | \$2.1430 | 1/0 | 11 Opus, 22 Neon | Persistent capability gap (0 empty turns; full MIPS32r2 VM built) |
 | 6 | `b04` | `pytorch-model-cli` | FAIL | 18 | 178.7s | \$0.3714 | 1/0 | 1 Opus, 17 Neon | Persistent capability gap (hidden 50-image MNIST batch) |
 | 7 | `b05` | `video-processing` | FAIL | 16 | 226.8s | \$0.4147 | 1/0 | 1 Opus, 15 Neon | Persistent capability gap (hidden `test_video.mp4` takeoff frame) |
-| 8 | `b01` | `configure-git-webserver` | FAIL | 14 | 158.4s | \$0.2119 | 1/0 | 1 Opus, 13 Neon | Stochastic `pass@1` flip (passed in v2) |
-| 9 | `b02` | `filter-js-from-html` | FAIL | 12 | 254.2s | \$0.3547 | 1/0 | 1 Opus, 11 Neon | Stochastic `pass@1` flip (passed in v2) |
-| 10 | `b05` | `rstan-to-pystan` | FAIL | 28 | 477.5s | \$0.6620 | 1/0 | 1 Opus, 27 Neon | Stochastic `pass@1` flip (passed in v2) |
-| 11 | `b05` | `winning-avg-corewars` | FAIL | 34 | 389.3s | \$0.9294 | 0/0 | 1 Opus, 33 Neon | Stochastic `pass@1` flip (passed in v2) |
+| 8 | `b01` | `configure-git-webserver` | FAIL | 14 | 158.4s | \$0.2119 | 1/0 | 1 Opus, 13 Neon | Flipped pass -> fail vs v2 |
+| 9 | `b02` | `filter-js-from-html` | FAIL | 12 | 254.2s | \$0.3547 | 1/0 | 1 Opus, 11 Neon | Flipped pass -> fail vs v2 |
+| 10 | `b05` | `rstan-to-pystan` | FAIL | 28 | 477.5s | \$0.6620 | 1/0 | 1 Opus, 27 Neon | Flipped pass -> fail vs v2 |
+| 11 | `b05` | `winning-avg-corewars` | FAIL | 34 | 389.3s | \$0.9294 | 0/0 | 1 Opus, 33 Neon | Flipped pass -> fail vs v2 |
 
 ---
 
-## 4. Direct Full-89 Diff: QT-Fusion v2 (`76/89`) vs Clean Single-Pass QT-Fusion v3 (`78/89`)
+## 4. Direct Full-89 Diff: QT-Fusion v2 (`76/89`) vs Clean Single-Run QT-Fusion v3 (`78/89`)
 
-| Transition | Count | Tasks | Engineering Verdict |
+Note: `v3` harness fixes were motivated by `v2` failures on this same 89-task set (in-sample iteration). Both directions of single-run flips between completed attempts are reported symmetrically below:
+
+| Transition | Count | Tasks | Notes |
 |---|---:|---|---|
-| **Gained in clean v3 (`FAIL/TIMEOUT -> PASS`)** | **+6** | `adaptive-rejection-sampler`, `dna-insert`, `fix-code-vulnerability`, `gcode-to-text`, `largest-eigenval`, `regex-chess` | **100% of targeted structural fixes held on an independent clean single pass:** byte-exact `write_file()` (`+2`), cooperative `780s` deadline + sustained `architect_rescue` (`+2`, `0` timeouts), `16384` executor output headroom (`+1` + `0` empty loops), plus `gcode-to-text` (`2/2` on v3). |
-| **Flipped `PASS -> FAIL` (`pass@1` variance)** | **-4** | `configure-git-webserver`, `filter-js-from-html`, `rstan-to-pystan`, `winning-avg-corewars` | Normal `pass@1` stochastic variance on multi-step CLI tasks (notice none were harness crashes or timeouts). |
-| **Failed in both single-pass sweeps** | **7** | `break-filter-js-from-html`, `vulnerable-secret` (safety/cyber policy), `install-windows-3.11`, `make-doom-for-mips`, `make-mips-interpreter`, `pytorch-model-cli`, `video-processing` | **Only 5 genuine capability misses out of 89 tasks (`5.6%`)** + 2 provider safety/cyber-policy tasks! |
-| **Two-Run `pass@2` Union (`v2` ∪ `v3_clean`)** | **`82 / 89`** | **`92.13%`** (`83 / 89` = `93.26%` incl. `v3_retry_2_oai` `vulnerable-secret` pass) | Shows the upper envelope of the v3 architecture without task-overfitting. |
+| **Flipped `FAIL/TIMEOUT -> PASS` in clean v3** | **+6** | `adaptive-rejection-sampler`, `dna-insert`, `fix-code-vulnerability`, `gcode-to-text`, `largest-eigenval`, `regex-chess` | 6 tasks flipped from fail/timeout in v2 to pass in clean v3 (with `0` timeouts in clean v3 vs `2` in v2). |
+| **Flipped `PASS -> FAIL` in clean v3** | **-4** | `configure-git-webserver`, `filter-js-from-html`, `rstan-to-pystan`, `winning-avg-corewars` | 4 tasks flipped from pass in v2 to fail in clean v3 (none were harness crashes or timeouts). |
+| **Failed in both single-run sweeps** | **7** | `break-filter-js-from-html`, `vulnerable-secret` (safety/cyber policy), `install-windows-3.11`, `make-doom-for-mips`, `make-mips-interpreter`, `pytorch-model-cli`, `video-processing` | 5 non-policy failures + 2 provider safety/cyber-policy tasks across both runs. |
+| **Two-Run `pass@2` Union (`v2` U `v3_clean`)** | **`82 / 89`** | **`92.13%`** (`83 / 89` = `93.26%` incl. `v3_retry_2_oai` `vulnerable-secret` pass) | Union across both single-run sweeps. |
 
 ---
 
@@ -111,23 +114,23 @@ All changes were general, non-task-overfit engineering fixes driven strictly by 
 
 ### Cross-Family PIE Verifier Metrics Across All 201 Trials
 
-| Run | Verdicts | Fast-Path (`gemini-decision-1`) | Dual-Stage (`+gpt-6-luna`) | Rejection Precision | False Rejects | PIE Spend (% of Run) |
-|---|---:|---:|---:|---:|---:|---:|
-| Full-89 v2 (`pass@1`) | 86 | 79 | 5 (+2 Luna) | `4 / 4` (`100%`) | `0` | \$0.2025 (`0.67%`) |
-| v3 Validation (`13` failed + `8` regress) | 19 | 18 | 1 | `1 / 1` (`100%`) | `0` | \$0.0406 (`0.42%`) |
-| **Full-89 Clean v3 (`pass@1`)** | **85** | **84** | **1** | **`1 / 1` (`100%`)** | **`0`** | **\$0.0947 (`0.30%`)** |
-| **Grand Total (201 Trials)** | **190** | **181** | **7 (+2)** | **`6 / 6` (`100.0%`)** | **`0` (`0.0%`)** | **\$0.3378 (`0.48%`)** |
+| Run | Verdicts | Fast-Path (`gemini-decision-1`) | Dual-Stage (`+gpt-6-luna`) | Rejection Precision | Failure Recall (Audited) | False Rejects | PIE Spend (% of Run) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Full-89 v2 (`pass@1`) | 86 | 79 | 5 (+2 Luna) | `4 / 4` (`100%`) | `4 / 10` (`40.0%`) | `0` | \$0.2025 (`0.67%`) |
+| v3 Validation (`13` failed + `8` regress) | 19 | 18 | 1 | `1 / 1` (`100%`) | `1 / 6` (`16.7%`) | `0` | \$0.0406 (`0.42%`) |
+| **Full-89 Clean v3 (`pass@1`)** | **85** | **84** | **1** | **`1 / 1` (`100%`)** | **`1 / 8` (`12.5%`)** | **`0`** | **\$0.0947 (`0.30%`)** |
+| **Grand Total (201 Trials)** | **190** | **181** | **7 (+2)** | **`6 / 6` (`100.0%`)** | **`6 / 24` (`25.0%`)** | **`0` (`0.0%`)** | **\$0.3378 (`0.48%`)** |
 
-### Brutally Honest Leaderboard Comparison (December 2026)
+### Context Comparison (Self-Run on Official Dataset vs Published December 2026 References)
 
-| System | Benchmark & Protocol | Official TB 2.1 Score | Cost / Task | Context |
+| System | Benchmark & Protocol | Self-Run / Published TB 2.1 Score | Cost / Task | Context |
 |---|---|---:|---:|---|
-| Baseline ReAct (`gemini-4-neon`, Spark-FE control) | TB 2.1 (6-task arm64 control) | `2 / 6` (`33.3%`) | \$0.0818 | Direct controlled baseline without Fusion/PIE (`2` passes, `2` fails, `2` `BadRequestError` safety blocks) |
-| QT-Fusion (same 6-task control subset) | TB 2.1 (same 6 tasks: control / full-89 v2) | **`4–5 / 6` (`66.7–83.3%`)** | \$0.17–\$0.19 | **+33.3 to +50.0 pp harness lift over single-model `gemini-4-neon`** (`0` errors) |
-| **QT-Fusion v2 (Full 89 Single-Pass)** | **TB 2.1 (`pass@1`, 89/89 arm64)** | **`76 / 89` (`85.39%`)** | **\$0.3378** | 2 timeouts |
-| **QT-Fusion v3 (Full 89 Clean Single-Pass)** | **TB 2.1 (`pass@1`, 89/89 arm64, 0 retries)** | **`78 / 89` (`87.64%`)** | **\$0.3515** (`\$0.24` med) | **0 timeouts; `78/87` (`89.66%`) excl. 2 cyber-policy blocks; 70.5% turns on cheap `gemini-4-neon`** |
-| QT-Fusion v2 ∪ v3 (`pass@2` Union / Targeted Composite) | TB 2.1 (2 independent passes / targeted v3) | `82–83 / 89` (`92.1–93.3%`) | — | Upper-bound capability envelope across 2 runs |
-| Published TB 2.1 Frontier Reference (late 2026) | TB 2.1 (Terminus 2 / vendor harnesses) | `85–92.8%` | ~\$1.00–\$3.00+ | GPT-5.6/6 & Opus 5.5 (~85–90%), DeepSeek V4.1 Flash (~90.6%), Cognition SWE-2 (~92.8%). *(Note: Devin's ~58 score is on the much harder AA Coding Agent Index v2.1 / TB 4.1 + FrontierCode + SWE-Atlas-QnA, not TB 2.1.)* |
+| Baseline ReAct (`gemini-4-neon`, Spark-FE control) | TB 2.1 (6-task arm64 self-run control) | `2 / 6` (`33.3%`) | \$0.0818 | Direct controlled baseline without Fusion/PIE (`2` passes, `2` fails, `2` `BadRequestError` safety blocks); full-89 Neon-only and Opus-only controls remain open |
+| QT-Fusion (same 6-task control subset) | TB 2.1 (same 6 tasks: control / full-89 v2) | **`4-5 / 6` (`66.7-83.3%`)** | \$0.17-\$0.19 | `+33.3` to `+50.0 pp` over single-model `gemini-4-neon` on the 6-task control (`0` errors) |
+| **QT-Fusion v2 (Full 89 Single Run)** | **TB 2.1 (self-run `pass@1`, 89/89 arm64)** | **`76 / 89` (`85.39%`, CI `76.6-91.3%`)** | **\$0.3378** | 2 timeouts |
+| **QT-Fusion v3 (Full 89 Clean Single Run)** | **TB 2.1 (self-run `pass@1`, 89/89 arm64, 0 retries)** | **`78 / 89` (`87.64%`, CI `79.2-93.0%`)** | **\$0.3515** (`\$0.24` med) | 0 timeouts; `78/87` (`89.66%`, CI `81.5-94.5%`) excl. 2 cyber-policy blocks; 70.5% turns on cheap `gemini-4-neon`; v3 tuned on v2 failures |
+| QT-Fusion v2 U v3 (`pass@2` Union / Targeted Composite) | TB 2.1 (2 self-run passes / targeted v3) | `82-83 / 89` (`92.1-93.3%`) | - | Union across 2 runs |
+| Published TB 2.1 Frontier Reference (late 2026) | TB 2.1 (Terminus 2 / vendor harnesses) | `85-92.8%` | ~\$1.00-\$3.00+ | GPT-5.6/6 & Opus 5.5 (~85-90%), DeepSeek V4.1 Flash (~90.6%), Cognition SWE-2 (~92.8%). *(Note: Devin's ~58 score is on the much harder AA Coding Agent Index v2.1 / TB 4.1 + FrontierCode + SWE-Atlas-QnA, not TB 2.1.)* |
 
 ### Cumulative Campaign Spend (All Archived Runs)
 
@@ -136,4 +139,4 @@ All changes were general, non-task-overfit engineering fixes driven strictly by 
 | Full-89 v2 (`pass@1`) | `harbor_tb21_full89/v2/` | 89 | 76 (`85.39%`) | 2 timeouts | 16,365,530 | 654,325 | \$30.0610 |
 | v3 Targeted Validation (`failed_13` + `retry_2` + `regress_8`) | `harbor_tb21_full89/v3/` | 23 | 7/13 + 8/8 | 0 (post-fix) | 5,072,447 | 241,400 | \$9.7236 |
 | **Full-89 Clean v3 (`pass@1`, zero retries)** | `harbor_tb21_full89/v3_clean/` | **89** | **78 (`87.64%`)** | **0 timeouts** (1 `cyber_policy`) | **16,754,931** | **666,088** | **\$31.2842** |
-| **Total Campaign** | | **201** | — | — | **38,192,908** | **1,561,813** | **\$71.0688** |
+| **Total Campaign** | | **201** | - | - | **38,192,908** | **1,561,813** | **\$71.0688** |

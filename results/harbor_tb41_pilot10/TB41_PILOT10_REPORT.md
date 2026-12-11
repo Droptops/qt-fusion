@@ -1,9 +1,9 @@
-# Terminal-Bench 4.1 Stratified 10-Task Pilot Report (QT-Fusion v3 Baseline)
+# Self-Run Pilot on Official Terminal-Bench 4.1 Dataset (10 Stratified Tasks, QT-Fusion v3 Baseline)
 
-> **Headline Pilot Findings (Official `harbor-framework/terminal-bench@v4.1.0`, commit `4070d6ce`, Native `linux/arm64` on `Spark-FE`):**
-> - **Score:** **`3 / 10` (`30.0%`)** overall, **`3 / 9` (`33.3%`)** on `arm64`-verified tasks (`1` verifier build error on `cad-model` due to `cascadio==0.0.17` lacking a `manylinux_aarch64` wheel).
+> **Self-Run Pilot Findings on Official `harbor-framework/terminal-bench@v4.1.0` Dataset (commit `4070d6ce`, Native `linux/arm64` on `Spark-FE`):**
+> - **Self-Run Score:** **`3 / 10` (`30.0%`)** overall, **`3 / 9` (`33.3%`)** on `arm64`-verified tasks (`1` verifier build error on `cad-model` due to `cascadio==0.0.17` lacking a `manylinux_aarch64` wheel).
 > - **Spend & Tokens:** **`$19.5317`** total (**`$1.9532`** mean / **`$1.9787`** median per task; `12,803,944` input / `279,218` output tokens across `57m 39s`).
-> - **Cross-Family PIE Verifier:** **`3 / 3` (`100.0%`) rejection precision**, **`0` false rejections**, PIE spend **`$0.0981`** (`0.50%` of total spend). Cumulative across Official TB 2.1 + TB 4.1 (`200` verdicts across `211` Harbor trials): **`9 / 9` (`100.0%`) precision, `0` false rejections**.
+> - **Cross-Family PIE Verifier (Precision & Recall):** **`3 / 3` (`100.0%`) rejection precision**, **`3 / 6` (`50.0%`) recall on audited failures**, **`0` false rejections**, PIE spend **`$0.0981`** (`0.50%` of total spend). Cumulative across TB 2.1 + TB 4.1 (`200` verdicts across `211` Harbor trials): **`9 / 9` (`100.0%`) precision, `9 / 30` (`30.0%`) failure recall, `0` false rejections**.
 > - **Leaderboard Context (Dec 2026):** Published TB 4.1 frontier setups score `61.2%` (`Gemini 4 Neon xhigh`) to `71.2%` (`Copilot Fusion max`). This pilot exposed four exact long-horizon bottlenecks in `v3` (originally tuned for TB 2.1) that directly drive **QT-Fusion v4**.
 
 ---
