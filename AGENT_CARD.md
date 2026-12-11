@@ -52,14 +52,24 @@ Evaluated on NVIDIA DGX Spark (`GB10`, native `linux/arm64`, `0` x86-incompatibl
 | QT-Fusion `v2` ∪ `v3_clean` (`pass@2`) | Union of 2 independent 89-task runs | **`82 / 89` (`92.13%`)** | — | — | `v2/` + `v3_clean/` |
 | QT-Fusion v3 Targeted Composite | `v2` + `7/13` v3 failed re-run (`8/8` regress) | **`83 / 89` (`93.26%`)** | **0** | `$0.18` (regress avg) | `results/harbor_tb21_full89/v3/` |
 
-### Cross-Family PIE Verifier Metrics (Cumulative Across 201 Official Harbor Trials)
+### Cross-Family PIE Verifier Metrics (Cumulative Across 211 Official Harbor Trials: TB 2.1 + TB 4.1)
 
-| Metric | Full-89 v2 | v3 Targeted Validation | Full-89 Clean v3 | **Grand Total (201 Trials)** |
-|---|---:|---:|---:|---:|
-| PIE Verdicts Issued | 86 | 19 | 85 | **190** (`181` fast-path, `9` auditor) |
-| **PIE Rejection Precision** | **`4 / 4` (`100%`)** | **`1 / 1` (`100%`)** | **`1 / 1` (`100%`)** | **`6 / 6` (`100.0%`)** |
-| **False Rejections** | **`0`** | **`0`** | **`0`** | **`0` (`0.0%`)** |
-| Total PIE Spend (% of run) | `$0.2025` (`0.67%`) | `$0.0406` (`0.42%`) | `$0.0947` (`0.30%`) | **`$0.3378` (`0.48%`)** |
+| Metric | Full-89 TB 2.1 v2 | TB 2.1 v3 Validation | Full-89 TB 2.1 Clean v3 | TB 4.1 Pilot (10 Tasks) | **Grand Total (211 Trials)** |
+|---|---:|---:|---:|---:|---:|
+| PIE Verdicts Issued | 86 | 19 | 85 | 10 | **200** (`188` fast-path, `12` auditor) |
+| **PIE Rejection Precision** | **`4 / 4` (`100%`)** | **`1 / 1` (`100%`)** | **`1 / 1` (`100%`)** | **`3 / 3` (`100%`)** | **`9 / 9` (`100.0%`)** |
+| **False Rejections** | **`0`** | **`0`** | **`0`** | **`0`** | **`0` (`0.0%`)** |
+| Total PIE Spend (% of run) | `$0.2025` (`0.67%`) | `$0.0406` (`0.42%`) | `$0.0947` (`0.30%`) | `$0.0981` (`0.50%`) | **`$0.4359` (`0.48%`)** |
+
+---
+
+## Official Terminal-Bench 4.1 Stratified 10-Task Pilot (`v4.1.0`, QT-Fusion v3 Baseline)
+
+Evaluated on `harbor-framework/terminal-bench@v4.1.0` (`4070d6ce`) across all 7 domains (`Software: 3`, `Science: 2`, `ML: 1`, `Operations: 1`, `Hardware: 1`, `Security: 1`, `Media: 1`; `QT_FUSION_MAX_TURNS=48`, `QT_FUSION_TASK_TIMEOUT_S=1500`). Full report: [results/harbor_tb41_pilot10/TB41_PILOT10_REPORT.md](results/harbor_tb41_pilot10/TB41_PILOT10_REPORT.md).
+
+- **Score:** **`3 / 10` (`30.0%`)** overall, **`3 / 9` (`33.3%`)** on `arm64`-verified tasks (`PASS`: `atrx-vep-crispr`, `biped-contact-dynamics`, `formal-crypto`; `1` verifier build error on `cad-model` due to `cascadio==0.0.17` x86-only wheel).
+- **Cost:** **`$19.5317`** total (**`$1.9532`** mean / **`$1.9787`** median per task; `12.80M` in / `279k` out).
+- **Key Bottlenecks Identified for v4:** (1) uncompacted context growth (`84.0%` of spend on `12.05M` input tokens), (2) `medium` reasoning cap on Executor vs `high`/`xhigh` on TB 4.1 leaders (`61.2%`–`71.2%`), (3) `48`-turn ceiling expiring on the exact turn PIE caught 3/6 failures (`batched-eval-parity`, `cumulative-layout-shift`, `layout-config-recreation`), and (4) `0` `architect_rescue` calls firing on exit-0 loops.
 
 ---
 

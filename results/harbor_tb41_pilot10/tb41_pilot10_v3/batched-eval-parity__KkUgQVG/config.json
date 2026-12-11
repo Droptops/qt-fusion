@@ -1,0 +1,12 @@
+{
+    "task": {
+        "path": "/home/droptops/tb41/tasks/batched-eval-parity",
+        "source": "tasks"
+    },
+    "trial_name": "batched-eval-parity__KkUgQVG",
+    "trials_dir": "/home/droptops/qt-fusion/results/harbor_tb41_pilot10/tb41_pilot10_v3",
+    "agent": {
+        "import_path": "qt_fusion.harbor_agent:QTFusionHarborAgent"
+    },
+    "job_id": "b4ad4de3-57f7-47ac-83a0-b89c17aa1113"
+}

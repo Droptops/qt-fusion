@@ -1,0 +1,12 @@
+{
+    "task": {
+        "path": "/home/droptops/tb41/tasks/biped-contact-dynamics",
+        "source": "tasks"
+    },
+    "trial_name": "biped-contact-dynamics__LyE3TkQ",
+    "trials_dir": "/home/droptops/qt-fusion/results/harbor_tb41_pilot10/tb41_pilot10_v3",
+    "agent": {
+        "import_path": "qt_fusion.harbor_agent:QTFusionHarborAgent"
+    },
+    "job_id": "b4ad4de3-57f7-47ac-83a0-b89c17aa1113"
+}

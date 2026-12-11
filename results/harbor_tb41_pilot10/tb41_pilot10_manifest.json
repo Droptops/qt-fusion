@@ -1,0 +1,299 @@
+{
+  "dataset": "harbor-framework/terminal-bench",
+  "version": "v4.1.0",
+  "git_commit": "4070d6cef56a7d20cb5dc98d5e10ada88a6b9440",
+  "job_name": "tb41_pilot10_v3",
+  "agent": "qt_fusion.harbor_agent:QTFusionHarborAgent",
+  "agent_version": "3.0.0",
+  "profile": "trifamily",
+  "max_turns": 48,
+  "task_timeout_s": 1500,
+  "n_concurrent": 3,
+  "host_arch": "linux/arm64",
+  "selection_rule": "Deterministic stratified pilot: alphabetically first CPU task(s) per domain across all 7 official TB 4.1 categories (Software:3, Science:2, ML:1, Operations:1, Hardware:1, Security:1, Media:1).",
+  "summary": {
+    "n_total": 10,
+    "n_pass": 3,
+    "n_fail": 6,
+    "n_exceptions": 1,
+    "n_arm64_verified": 9,
+    "pass_rate_all": 0.3,
+    "pass_rate_arm64_verified": 0.3333,
+    "total_input_tokens": 12803944,
+    "total_output_tokens": 279218,
+    "total_cost_usd": 19.53171,
+    "mean_cost_usd": 1.953171,
+    "median_cost_usd": 1.9787,
+    "pie_verdicts": 10,
+    "pie_rejects": 3,
+    "pie_rejects_confirmed_fail": 3,
+    "pie_false_rejects": 0,
+    "pie_spend_usd": 0.09812
+  },
+  "role_breakdown": {
+    "executor": {
+      "calls": 369,
+      "input_tokens": 12049947,
+      "output_tokens": 222588,
+      "cost_usd": 16.397965
+    },
+    "executor_failover_openai": {
+      "calls": 19,
+      "input_tokens": 568987,
+      "output_tokens": 19161,
+      "cost_usd": 1.6524
+    },
+    "executor_failover_anthropic": {
+      "calls": 3,
+      "input_tokens": 95282,
+      "output_tokens": 25605,
+      "cost_usd": 1.116535
+    },
+    "architect": {
+      "calls": 10,
+      "input_tokens": 9875,
+      "output_tokens": 8336,
+      "cost_usd": 0.257775
+    },
+    "pie_auditor_terminal": {
+      "calls": 3,
+      "input_tokens": 14510,
+      "output_tokens": 2996,
+      "cost_usd": 0.08847
+    },
+    "pie_decision_terminal": {
+      "calls": 10,
+      "input_tokens": 64329,
+      "output_tokens": 0,
+      "cost_usd": 0.00965
+    },
+    "architect_failover_openai": {
+      "calls": 1,
+      "input_tokens": 1014,
+      "output_tokens": 532,
+      "cost_usd": 0.008919
+    }
+  },
+  "trials": [
+    {
+      "task": "atrx-vep-crispr",
+      "trial_dir": "atrx-vep-crispr__ypZhghp",
+      "category": "Science",
+      "status": "PASS",
+      "reward": 1.0,
+      "exception_type": null,
+      "turns_used": 42,
+      "wall_time_s": 638.47,
+      "input_tokens": 1461542,
+      "output_tokens": 24110,
+      "cost_usd": 1.974244,
+      "pie_audits": 1,
+      "pie_interventions": 0,
+      "pie_verdicts": [
+        {
+          "action": "accept",
+          "calibrated_prob": 0.964,
+          "approved": true
+        }
+      ]
+    },
+    {
+      "task": "batched-eval-parity",
+      "trial_dir": "batched-eval-parity__KkUgQVG",
+      "category": "ML",
+      "status": "FAIL",
+      "reward": 0.0,
+      "exception_type": null,
+      "turns_used": 49,
+      "wall_time_s": 499.0,
+      "input_tokens": 1811460,
+      "output_tokens": 21167,
+      "cost_usd": 2.423992,
+      "pie_audits": 1,
+      "pie_interventions": 1,
+      "pie_verdicts": [
+        {
+          "action": "rollback_and_replan",
+          "calibrated_prob": 0.0667,
+          "approved": false
+        }
+      ]
+    },
+    {
+      "task": "biped-contact-dynamics",
+      "trial_dir": "biped-contact-dynamics__LyE3TkQ",
+      "category": "Science",
+      "status": "PASS",
+      "reward": 1.0,
+      "exception_type": null,
+      "turns_used": 37,
+      "wall_time_s": 1024.98,
+      "input_tokens": 917197,
+      "output_tokens": 64742,
+      "cost_usd": 3.231123,
+      "pie_audits": 1,
+      "pie_interventions": 0,
+      "pie_verdicts": [
+        {
+          "action": "accept",
+          "calibrated_prob": 0.9368,
+          "approved": true
+        }
+      ]
+    },
+    {
+      "task": "bun-sourcemap-leak",
+      "trial_dir": "bun-sourcemap-leak__k4bgPBP",
+      "category": "Software",
+      "status": "FAIL",
+      "reward": 0.0,
+      "exception_type": null,
+      "turns_used": 18,
+      "wall_time_s": 202.54,
+      "input_tokens": 234296,
+      "output_tokens": 8625,
+      "cost_usd": 0.359195,
+      "pie_audits": 1,
+      "pie_interventions": 0,
+      "pie_verdicts": [
+        {
+          "action": "accept",
+          "calibrated_prob": 0.9506,
+          "approved": true
+        }
+      ]
+    },
+    {
+      "task": "cad-model",
+      "trial_dir": "cad-model__oDBiv5G",
+      "category": "Hardware",
+      "status": "EXC:RuntimeError",
+      "reward": null,
+      "exception_type": "RuntimeError",
+      "turns_used": 37,
+      "wall_time_s": 532.87,
+      "input_tokens": 1103395,
+      "output_tokens": 21888,
+      "cost_usd": 1.519204,
+      "pie_audits": 1,
+      "pie_interventions": 0,
+      "pie_verdicts": [
+        {
+          "action": "accept",
+          "calibrated_prob": 0.9635,
+          "approved": true
+        }
+      ]
+    },
+    {
+      "task": "cargo-flight-dispatch",
+      "trial_dir": "cargo-flight-dispatch__b5zCTRG",
+      "category": "Operations",
+      "status": "FAIL",
+      "reward": 0.0,
+      "exception_type": null,
+      "turns_used": 39,
+      "wall_time_s": 509.98,
+      "input_tokens": 1284631,
+      "output_tokens": 17617,
+      "cost_usd": 1.726789,
+      "pie_audits": 1,
+      "pie_interventions": 0,
+      "pie_verdicts": [
+        {
+          "action": "accept",
+          "calibrated_prob": 0.9412,
+          "approved": true
+        }
+      ]
+    },
+    {
+      "task": "cumulative-layout-shift",
+      "trial_dir": "cumulative-layout-shift__J8etren",
+      "category": "Software",
+      "status": "FAIL",
+      "reward": 0.0,
+      "exception_type": null,
+      "turns_used": 49,
+      "wall_time_s": 877.51,
+      "input_tokens": 1456752,
+      "output_tokens": 22303,
+      "cost_usd": 1.983157,
+      "pie_audits": 1,
+      "pie_interventions": 1,
+      "pie_verdicts": [
+        {
+          "action": "rollback_and_replan",
+          "calibrated_prob": 0.01,
+          "approved": false
+        }
+      ]
+    },
+    {
+      "task": "data-anonymization",
+      "trial_dir": "data-anonymization__mPjHNFY",
+      "category": "Software",
+      "status": "FAIL",
+      "reward": 0.0,
+      "exception_type": null,
+      "turns_used": 30,
+      "wall_time_s": 912.64,
+      "input_tokens": 958455,
+      "output_tokens": 34930,
+      "cost_usd": 1.419689,
+      "pie_audits": 1,
+      "pie_interventions": 0,
+      "pie_verdicts": [
+        {
+          "action": "accept",
+          "calibrated_prob": 0.9655,
+          "approved": true
+        }
+      ]
+    },
+    {
+      "task": "formal-crypto",
+      "trial_dir": "formal-crypto__iARTMah",
+      "category": "Security",
+      "status": "PASS",
+      "reward": 1.0,
+      "exception_type": null,
+      "turns_used": 48,
+      "wall_time_s": 661.52,
+      "input_tokens": 1509050,
+      "output_tokens": 21233,
+      "cost_usd": 2.023976,
+      "pie_audits": 1,
+      "pie_interventions": 0,
+      "pie_verdicts": [
+        {
+          "action": "accept",
+          "calibrated_prob": 0.9511,
+          "approved": true
+        }
+      ]
+    },
+    {
+      "task": "layout-config-recreation",
+      "trial_dir": "layout-config-recreation__Sxv7UGW",
+      "category": "Media",
+      "status": "FAIL",
+      "reward": 0.0,
+      "exception_type": null,
+      "turns_used": 49,
+      "wall_time_s": 941.35,
+      "input_tokens": 2067166,
+      "output_tokens": 42603,
+      "cost_usd": 2.870341,
+      "pie_audits": 1,
+      "pie_interventions": 1,
+      "pie_verdicts": [
+        {
+          "action": "rollback_and_replan",
+          "calibrated_prob": 0.0472,
+          "approved": false
+        }
+      ]
+    }
+  ]
+}

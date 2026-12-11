@@ -39,8 +39,28 @@ Evaluated on pinned official Harbor dataset `terminal-bench/terminal-bench-2-1@s
 | **QT-Fusion v3 (Full 89 Clean)** | **Strict `pass@1`, 0 retries** | **`78 / 89` (`87.64%`)** | **`0` / `1` (`cyber_policy`)** | **`$0.3515` / `$0.2422`** | **`78 / 87` (`89.66%`) excl. 2 cyber-policy blocks (`$31.28`)** |
 | QT-Fusion `v2 U v3_clean` | Two-run `pass@2` union | **`82 / 89` (`92.13%`)** | - | - | `83 / 89` (`93.26%`) incl. `v3_retry_2_oai` `vulnerable-secret` pass |
 
-- **Cross-Family PIE Verifier (Cumulative across `190` verdicts / `201` Harbor trials):** **`6 / 6` (`100.0%`) rejection precision**, **`0` false rejections**, total PIE spend **`$0.3378`** (`0.48%` of `$71.07` campaign spend; `$0.0947` = `0.30%` on the clean v3 pass).
-- See [AGENT_CARD.md](AGENT_CARD.md) and [results/harbor_tb21_full89/TB21_FULL89_REPORT.md](results/harbor_tb21_full89/TB21_FULL89_REPORT.md) for the complete task-by-task breakdown and failure autopsy.
+- **Cross-Family PIE Verifier (Cumulative across `200` verdicts / `211` Harbor trials on TB 2.1 + TB 4.1):** **`9 / 9` (`100.0%`) rejection precision**, **`0` false rejections**, total PIE spend **`$0.4360`** (`$0.0947` = `0.30%` on clean TB 2.1 v3; `$0.0981` = `0.50%` on TB 4.1 pilot).
+- See [AGENT_CARD.md](AGENT_CARD.md) and [results/harbor_tb21_full89/TB21_FULL89_REPORT.md](results/harbor_tb21_full89/TB21_FULL89_REPORT.md) for the complete TB 2.1 breakdown.
+
+---
+
+## Terminal-Bench 4.1 Stratified 10-Task Pilot (`v4.1.0`, QT-Fusion v3 Baseline)
+
+To test QT-Fusion v3 outside the saturated TB 2.1 suite, we ran a zero-cherry-picking stratified 10-task pilot on **Official Terminal-Bench 4.1 (`v4.1.0`, commit `4070d6ce`)** covering all 7 official domains (`Software: 3`, `Science: 2`, `ML: 1`, `Operations: 1`, `Hardware: 1`, `Security: 1`, `Media: 1`; `QT_FUSION_MAX_TURNS=48`, `QT_FUSION_TASK_TIMEOUT_S=1500`).
+
+| Metric | QT-Fusion v3 TB 4.1 Pilot (`10` Tasks) | Published TB 4.1 Reference (Dec 2026) |
+|---|---:|---|
+| Official Score | **`3 / 10` (`30.0%`)** overall (`3 / 9 = 33.3%` `arm64`-verified) | `Gemini 4 Neon xhigh` `61.2%`, `Opus 5.5 max` `65.8%`, `Copilot Fusion max` `71.2%` |
+| Spend (Total / Mean / Median) | **`$19.53`** / **`$1.95`** / **`$1.98`** (`12.80M` in / `279k` out) | `5.6x` higher per-task spend than TB 2.1 (`$0.35`) |
+| Cross-Family PIE Precision | **`3 / 3` (`100.0%`)**, `0` false rejects (`$0.0981` = `0.50%`) | Caught defects on `batched-eval-parity`, `cumulative-layout-shift`, `layout-config-recreation` |
+
+**Why v3 scored `33.3%` on TB 4.1 (and what drives v4):**
+1. **Uncompacted context blow-up (`84.0%` of spend):** `gemini-4-neon` sent `12.05M` input tokens (`~32.7k`/call) because raw bash outputs stayed verbatim across 48 turns.
+2. **`medium` reasoning cap on Executor:** `v3` ran `gemini-4-neon` at `medium` reasoning rather than `high`/`xhigh`.
+3. **Hit 48-turn ceiling right on PIE rejection (`3/6` fails):** All 3 tasks PIE caught ended at turn 49 with `0` repair turns remaining.
+4. **Zero `architect_rescue` escalations (`0` calls) + x86 verifier wheel:** Exit-0 loops never triggered Opus 5.5 rescue, early exits (`bun-sourcemap-leak` `31/37`) lacked adversarial boundary testing, and `cad-model`'s verifier lacked a `linux/aarch64` wheel for `cascadio==0.0.17`.
+
+Full pilot report & archived JSONs: [results/harbor_tb41_pilot10/TB41_PILOT10_REPORT.md](results/harbor_tb41_pilot10/TB41_PILOT10_REPORT.md).
 
 ---
 
@@ -86,6 +106,7 @@ pytest -q tests/test_qt_fusion.py
 - `qt_fusion/` : Core agent (`agent.py`), 3-family provider adapters (`providers.py`), Cross-Family PIE verifier (`pie_verifier.py`), byte-exact sandboxes (`sandbox.py`), Harbor adapter (`harbor_agent.py`), OpenAI proxy (`openai_proxy.py`), AST repo indexer (`repo_indexer.py`), CLI (`cli.py`)
 - `tests/test_qt_fusion.py` : `28`-test verification suite locking v3 failover, OpenAI `/v1/responses`, byte-exact file writes, PIE verification, and cooperative deadlines
 - `results/harbor_tb21_full89/` : Complete archived `result.json` + `config.json` records across all `201` Official TB 2.1 Harbor trials (`v2/`, `v3/`, `v3_clean/`) plus `TB21_FULL89_REPORT.md`
+- `results/harbor_tb41_pilot10/` : Stratified 10-task Official Terminal-Bench 4.1 (`v4.1.0`) v3 pilot archive (`result.json`, `config.json`, `tb41_pilot10_manifest.json`, `TB41_PILOT10_REPORT.md`)
 - `results/harbor_tb21_arm64/` : 6-task native `arm64` controlled baseline vs QT-Fusion comparisons
 - `AGENT_CARD.md` : Publication-grade agent & benchmark card
 

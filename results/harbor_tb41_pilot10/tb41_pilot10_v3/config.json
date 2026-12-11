@@ -1,0 +1,27 @@
+{
+    "job_name": "tb41_pilot10_v3",
+    "jobs_dir": "/home/droptops/qt-fusion/results/harbor_tb41_pilot10",
+    "n_concurrent_trials": 3,
+    "agents": [
+        {
+            "import_path": "qt_fusion.harbor_agent:QTFusionHarborAgent"
+        }
+    ],
+    "datasets": [
+        {
+            "path": "/home/droptops/tb41/tasks",
+            "task_names": [
+                "atrx-vep-crispr",
+                "batched-eval-parity",
+                "biped-contact-dynamics",
+                "bun-sourcemap-leak",
+                "cad-model",
+                "cargo-flight-dispatch",
+                "cumulative-layout-shift",
+                "data-anonymization",
+                "formal-crypto",
+                "layout-config-recreation"
+            ]
+        }
+    ]
+}
